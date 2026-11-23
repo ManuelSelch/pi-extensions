@@ -42,11 +42,18 @@ test('flattens khal day buckets and keeps only UID-bearing events', () => {
   ]);
 });
 
-test('rejects malformed khal JSON', () => {
-  assert.throws(() => parseEvents('not json'));
+test('combines events from separate JSON lines and ignores blank lines', () => {
+  const events = parseEvents('  [{"uid":"event-1"}]\r\n\r\n[{"uid":"event-2"}]\n');
+
+  assert.deepEqual(JSON.parse(JSON.stringify(events)), [{ uid: 'event-1' }, { uid: 'event-2' }]);
+  assert.equal(parseEvents(' \n').length, 0);
 });
 
-function mockedCalendar(formatted = ['10/13/26', '10/13/26']) {
+test('rejects malformed khal JSON on any line', () => {
+  assert.throws(() => parseEvents('[{"uid":"event-1"}]\nnot json'));
+});
+
+function mockedCalendar(formatted = ['10/13/26', '10/13/26'], output = '[[{"uid":"event-1"}]]') {
   const calls = [];
   const api = load({
     'node:fs/promises': { readFile: async () => '#!/example/khal-python\n' },
@@ -61,7 +68,7 @@ function mockedCalendar(formatted = ['10/13/26', '10/13/26']) {
         let stdout = '';
         if (command === 'which') stdout = '/example/khal\n';
         if (command === '/example/khal-python') stdout = JSON.stringify(formatted);
-        if (command === 'khal') stdout = '[[{"uid":"event-1"}]]';
+        if (command === 'khal') stdout = output;
         callback(null, stdout, '');
       },
     },
@@ -85,6 +92,17 @@ for (const name of ['calendar_list', 'calendar_read']) {
       ['list', '--json', 'all', '10/13/26', '10/13/26']);
   });
 }
+
+test('listing and reading include events from later khal output lines', async () => {
+  const { tools } = mockedCalendar(undefined, '[{"uid":"event-1"}]\n[{"uid":"event-2"}]\n');
+  const range = { start: '2026-10-13', end: '2026-10-14' };
+
+  const list = await tools.calendar_list.execute('test', range);
+  const read = await tools.calendar_read.execute('test', { ...range, uid: 'event-2' });
+
+  assert.deepEqual(JSON.parse(list.content[0].text), [{ uid: 'event-1' }, { uid: 'event-2' }]);
+  assert.deepEqual(JSON.parse(read.content[0].text), { uid: 'event-2' });
+});
 
 test('date conversion uses khal configuration and Python strftime, including locale formats', () => {
   const { KHAL_DATE_SCRIPT } = load();

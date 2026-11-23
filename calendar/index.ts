@@ -14,8 +14,12 @@ export function localDate(offsetDays = 0, from = new Date()): string {
 }
 
 export function parseEvents(json: string): CalendarEvent[] {
-	const parsed: unknown = JSON.parse(json);
-	const rows = Array.isArray(parsed) ? parsed.flat(Infinity) : [parsed];
+	const rows: unknown[] = json.split(/\r?\n/)
+		.filter(line => line.trim())
+		.flatMap(line => {
+			const parsed: unknown = JSON.parse(line);
+			return Array.isArray(parsed) ? parsed.flat(Infinity) : [parsed];
+		});
 	return rows.filter((row): row is CalendarEvent =>
 		!!row && typeof row === "object" && typeof (row as CalendarEvent).uid === "string",
 	);
