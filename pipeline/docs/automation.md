@@ -6,8 +6,8 @@
 
 
 ```text
-✗ Local           1/3  3m ago
-  ✗ integration 12m ago
+✗ Local           1/3  3m
+  ✗ integration 12m
   ○ e2e never
 ```
 

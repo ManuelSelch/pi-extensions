@@ -15,7 +15,7 @@ function suiteText(name: string, result: SuiteStatus, theme: Pick<Theme, "fg">, 
 	const symbols = { passed: "✓", failed: "✗", cancelled: "■", "timed-out": "⌛" };
 	const symbol = symbols[result.outcome];
 	const timestamp = result.finishedAt ?? result.startedAt;
-	const elapsed = now - Date.parse(timestamp) < 60000 ? "just now" : `${age(timestamp, now)} ago`;
+	const elapsed = now - Date.parse(timestamp) < 60000 ? "just now" : age(timestamp, now);
 	const outcome = result.outcome === "cancelled" ? "cancelled " : result.outcome === "timed-out" ? "timed out " : "";
 	const color = result.outcome === "passed" ? "success" : result.outcome === "failed" ? "error" : "warning";
 	return theme.fg(color, `${symbol} ${name} ${outcome}${elapsed}`);
@@ -36,7 +36,7 @@ function githubText(workflow: import("../core/github.ts").WorkflowStatus, theme:
 		timed_out: ["⌛", "warning", "timed out"], never: ["○", "muted", "never"],
 	};
 	const [symbol, color, label] = Object.hasOwn(states, state) ? states[state] : ["○", "warning" as const, state.replace(/_/g, " ")];
-	const elapsed = workflow.updatedAt && Number.isFinite(Date.parse(workflow.updatedAt)) ? ` ${age(workflow.updatedAt, now)} ago` : "";
+	const elapsed = workflow.updatedAt && Number.isFinite(Date.parse(workflow.updatedAt)) ? ` ${age(workflow.updatedAt, now)}` : "";
 	if (compact) {
 		const jobs = workflow.jobs ?? [];
 		const active = workflow.status !== "completed" && workflow.status !== "never";
@@ -100,7 +100,7 @@ export function renderWidget(status: PipelineStatus | undefined, theme: Pick<The
 		// Preparation may be days old; summary age reflects the most recent suite result.
 		const timestamps = suites.flatMap(([, result]) => result.outcome === "never" ? [] : [Date.parse(result.finishedAt ?? result.startedAt)]).filter(Number.isFinite);
 		const latest = timestamps.length ? Math.max(...timestamps) : undefined;
-		const elapsed = latest === undefined ? "" : now - latest < 60000 ? "just now" : `${age(new Date(latest).toISOString(), now)} ago`;
+		const elapsed = latest === undefined ? "" : now - latest < 60000 ? "just now" : age(new Date(latest).toISOString(), now);
 		lines.push({ name: `${symbol} Local`, detail: `${passed}/${suites.length}`, elapsed, color });
 		for (const [name, result] of entries) {
 			if (result.outcome !== "passed") lines.push(`  ${suiteText(safeText(name), result, theme, now)}`);

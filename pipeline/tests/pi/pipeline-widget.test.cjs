@@ -17,7 +17,7 @@ test('summary columns align across local and GitHub rows at available widths', (
   ] } };
   for (const width of [36, 60]) {
     const lines = Array.from(renderWidget(status, plain, width, now));
-    const columns = lines.map(line => [visibleWidth(line.slice(0, line.search(/\d+\/\d+/))), visibleWidth(line.slice(0, line.search(/\d+[mhd] ago/)))]);
+    const columns = lines.map(line => [visibleWidth(line.slice(0, line.search(/\d+\/\d+/))), visibleWidth(line.slice(0, line.search(/\d+[mhd]$/)))]);
     assert.deepEqual(columns[0], columns[1]);
     assert.deepEqual(columns[1], columns[2]);
     assert.ok(lines.every(line => visibleWidth(line) <= width));
@@ -33,7 +33,7 @@ test('compact widget collapses healthy suites, preparation and jobs into two lin
     jobs: ['build', 'unit', 'e2e', 'sonar'].map(name => ({ name, status: 'completed', conclusion: 'success' })),
   }] } };
   assert.deepEqual(compact(renderWidget(status, plain, 120, now)), [
-    '✓ Local 4/4 2m ago', '✓ GitHub Tests 4/4 1d ago',
+    '✓ Local 4/4 2m', '✓ GitHub Tests 4/4 1d',
   ]);
 });
 
@@ -43,7 +43,7 @@ test('compact widget expands only attention-needed local results and hides idle 
     unit: result('passed'), e2e: result('failed', 2),
   } };
   assert.deepEqual(compact(renderWidget(status, plain, 120, now)), [
-    '✗ Local 1/2 2m ago', '  ✗ e2e 2m ago',
+    '✗ Local 1/2 2m', '  ✗ e2e 2m',
   ]);
   status.prepare = result('failed');
   assert.match(renderWidget(status, plain, 120, now).join('\n'), /  ✗ prepare/);
@@ -52,7 +52,7 @@ test('compact widget expands only attention-needed local results and hides idle 
   status.prepare = result('passed');
   status.suites.e2e = result('passed', 2, true);
   assert.deepEqual(compact(renderWidget(status, plain, 120, now)), [
-    '✓ Local 2/2 2m ago',
+    '✓ Local 2/2 2m',
   ]);
 });
 
@@ -114,7 +114,7 @@ test('local rows have no heading when GitHub is absent or empty', () => {
   const { renderStatus: renderWidget } = load('pipeline/pi/widget.ts');
   for (const github of [undefined, { workflows: [] }]) {
     const status = { configured: true, suites: { unit: result('passed') }, prepare: result('passed'), github };
-    assert.deepEqual(Array.from(renderWidget(status, plain, 120, now)), ['✓ prepare 3m ago', '✓ unit 3m ago']);
+    assert.deepEqual(Array.from(renderWidget(status, plain, 120, now)), ['✓ prepare 3m', '✓ unit 3m']);
   }
 });
 
@@ -142,7 +142,7 @@ test('remote-only widget shows latest outcomes without local configuration or fr
     { name: 'Build', status: 'in_progress' }, { name: 'Lint', status: 'queued' }, { name: 'Unused', status: 'never' },
   ] } };
   const text = renderWidget(status, plain, 120, now).join('\n');
-  assert.match(text, /GitHub\n✓ Tests passed 1h ago/);
+  assert.match(text, /GitHub\n✓ Tests passed 1h/);
   assert.match(text, /› Build running/);
   assert.match(text, /Lint queued/);
   assert.match(text, /Unused never/);
@@ -178,10 +178,10 @@ test('workflow groups have visible job branches and separate last-child markers'
   ] } };
   const expected = [
     'GitHub',
-    '✓ Server package passed 51m ago',
+    '✓ Server package passed 51m',
     '  ├─ ✓ swift-packed passed',
     '  └─ ✓ package passed',
-    '✗ Tests failed 49m ago',
+    '✗ Tests failed 49m',
     '  ├─ ✓ unit passed',
     '  ├─ ✓ build passed',
     '  ├─ ✓ swift-integration passed',
@@ -214,7 +214,7 @@ test('jobs render below their workflow with status, matrix names and no repeated
     { name: 'Deploy', status: 'queued', jobs: [] },
   ] } };
   const lines = renderWidget(status, theme, 120, now);
-  assert.equal(lines.join('\n'), 'GitHub\n✗ Tests failed 1m ago\n  ├─ ✓ build (node 24) passed\n  ├─ ✗ e2e failed\n  ├─ ○ sonar skipped\n  ├─ › unit running\n  ├─ ○ lint queued\n  └─ ○ unknown future\n○ Deploy queued');
+  assert.equal(lines.join('\n'), 'GitHub\n✗ Tests failed 1m\n  ├─ ✓ build (node 24) passed\n  ├─ ✗ e2e failed\n  ├─ ○ sonar skipped\n  ├─ › unit running\n  ├─ ○ lint queued\n  └─ ○ unknown future\n○ Deploy queued');
   assert.ok(colors.some(([color, text]) => color === 'error' && text.includes('e2e')));
   assert.equal(colors.some(([color, text]) => color === 'success' && text.includes('unknown')), false);
   jobs[0].name = 'build\x1b[31m\n漢字';
@@ -237,7 +237,7 @@ test('GitHub errors hide previously cached workflows and jobs', () => {
       jobs: [{ name: 'unit', status: 'completed', conclusion: 'failure' }] }],
   } };
   const lines = Array.from(renderWidget(status, theme, 120, now));
-  assert.deepEqual(lines, ['Local', '✓ unit 3m ago', '⚠ GitHub · unavailable · timeout']);
+  assert.deepEqual(lines, ['Local', '✓ unit 3m', '⚠ GitHub · unavailable · timeout']);
   assert.ok(styled.some(([color, text]) => color === 'warning' && text === lines[2]));
   assert.ok(renderWidget(status, plain, 120, now + 60000).includes('⚠ GitHub · unavailable · timeout'));
   for (const width of [1, 5, 20]) assert.ok(renderWidget(status, theme, width, now).every(line => require('@earendil-works/pi-tui').visibleWidth(line) <= width));
@@ -257,18 +257,18 @@ test('job-fetch warning keeps workflow status and local rows visible', () => {
   const status = { configured: true, suites: { unit: result('passed') }, github: { workflows: [
     { name: 'Tests', status: 'completed', conclusion: 'failure', jobsError: 'Jobs unavailable: check connection and repository access.' },
   ] } };
-  assert.equal(renderWidget(status, plain, 120, now).join('\n'), 'Local\n✓ unit 3m ago\nGitHub\n✗ Tests failed\n  └─ ⚠ Jobs unavailable: check connection and repository access.');
+  assert.equal(renderWidget(status, plain, 120, now).join('\n'), 'Local\n✓ unit 3m\nGitHub\n✗ Tests failed\n  └─ ⚠ Jobs unavailable: check connection and repository access.');
 });
 
 test('each suite gets its own line with age and outcome', () => {
   const { renderStatus: renderWidget } = load('pipeline/pi/widget.ts');
   const status = { configured: true, suites: { unit: result('passed'), integration: result('failed', 12), e2e: { outcome: 'never', stale: false } } };
-  assert.equal(renderWidget(status, plain, 120, now).join('\n'), '✓ unit 3m ago\n✗ integration 12m ago\n○ e2e never');
+  assert.equal(renderWidget(status, plain, 120, now).join('\n'), '✓ unit 3m\n✗ integration 12m\n○ e2e never');
   status.suites.unit.stale = true;
   const colors = [];
   const theme = { fg: (color, text) => { colors.push([color, text]); return text; } };
   const text = renderWidget(status, theme, 120, now).join('\n');
-  assert.match(text, /✓ unit 3m ago/);
+  assert.match(text, /✓ unit 3m/);
   assert.equal(colors.some(([color, text]) => color === 'success' && text.includes('unit')), true);
   assert.doesNotMatch(text, /approval|configur/i);
 });
@@ -281,7 +281,7 @@ test('completed runs show just now below a minute, then coarse ages', () => {
     assert.doesNotMatch(renderWidget(status, plain, 120, now).join('\n'), /52s|just now ago/);
     assert.doesNotMatch(renderWidget(status, plain, 120, now).join('\n'), /stale/);
   }
-  for (const [seconds, expected] of [[0, 'just now'], [59, 'just now'], [60, '1m ago'], [120, '2m ago'], [3600, '1h ago']]) {
+  for (const [seconds, expected] of [[0, 'just now'], [59, 'just now'], [60, '1m'], [120, '2m'], [3600, '1h']]) {
     const status = { configured: true, suites: { unit: result('passed', seconds / 60) } };
     assert.ok(renderWidget(status, plain, 120, now).join('\n').endsWith(expected));
   }
