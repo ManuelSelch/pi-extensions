@@ -46,7 +46,6 @@ export class PipelineMonitor {
 	}
 	agentStarted() {
 		this.autoWindow = false;
-		this.automation?.cancel();
 		if (this.live) this.arm();
 	}
 	async agentSettled() {

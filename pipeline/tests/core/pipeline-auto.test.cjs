@@ -122,7 +122,7 @@ test('scheduler waits for agent settlement and quiet code, then skips unchanged 
   await monitor.stop(); assert.equal(clock.size(), 0);
 });
 
-test('scheduler respects cooldown, cancels on a new turn, and does not repeatedly retry a failed unchanged run', async () => {
+test('scheduler respects cooldown, pauses on a new turn, and does not repeatedly retry a failed unchanged run', async () => {
   const { PipelineMonitor } = load('pipeline/core/monitor.ts'); const clock = fakeClock(), status = autoStatus();
   let runs = 0, cancels = 0;
   const monitor = new PipelineMonitor(async () => status, () => {}, clock, {
@@ -131,7 +131,7 @@ test('scheduler respects cooldown, cancels on a new turn, and does not repeatedl
   await monitor.start(); await monitor.agentSettled(); await clock.advance(2000); assert.equal(runs, 1);
   status.sourceFingerprint = 'code-v2'; await monitor.refresh();
   await clock.advance(10000); assert.equal(runs, 1);
-  monitor.agentStarted(); assert.equal(cancels, 1);
+  monitor.agentStarted(); assert.equal(cancels, 0);
   await clock.advance(60000); assert.equal(runs, 1);
   await monitor.agentSettled(); await clock.advance(2000); assert.equal(runs, 2);
   await clock.advance(120000); assert.equal(runs, 2);
@@ -180,6 +180,8 @@ test('after-agent automatic execution refreshes widgets only and shutdown cleans
   await events.agent_start({}, ctx); await events.agent_settled({}, ctx);
   await waitFor(async () => (await p.status()).suites.unit.outcome === 'running');
   await waitFor(() => widgets.some(lines => lines?.join('\n').includes('running')));
+  await events.agent_start({}, ctx);
+  assert.equal((await p.status()).suites.unit.outcome, 'running');
   await events.session_shutdown({}, ctx);
   assert.equal((await p.status()).suites.unit.outcome, 'cancelled');
   assert.equal(notifications, 0); assert.equal(confirmations, 0); assert.equal(widgets.at(-1), undefined);
