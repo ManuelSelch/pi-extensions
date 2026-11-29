@@ -6,6 +6,7 @@
  *   merged in and a headless `pi -p` run fixes conflicts or CI.
  * - The result is pushed with a plain push (never force) when the child reports success and
  *   the new HEAD descends from the old one.
+ * - A healthy PR whose base branch moved on is updated with `gh pr update-branch` (merge).
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -50,6 +51,11 @@ export function diagnose(pr: PullRequest): Problem | undefined {
   );
   if (failed) return "ci";
   return undefined;
+}
+
+/** A PR GitHub can update with a merge commit; whether it is behind is checked with git. */
+export function canUpdate(pr: PullRequest): boolean {
+  return !pr.isDraft && !pr.isCrossRepository && pr.mergeable === "MERGEABLE";
 }
 
 /** Decides whether this head commit should be attempted, updating the attempt record. */
@@ -107,6 +113,7 @@ class Babysitter {
   private abort: AbortController | undefined;
   private running = false;
   private readonly attempts = new Map<number, Attempt>();
+  private readonly failedUpdates = new Set<string>();
   lastTick: string | undefined;
 
   constructor(
@@ -152,11 +159,15 @@ class Babysitter {
     try {
       this.ctx.ui.setStatus(EXT_ID, "pr-babysit: polling");
       const prs = await this.listPullRequests();
+      await this.runOrThrow("git", ["fetch", "--quiet", "origin"]);
       for (const pr of prs) {
         if (!this.abort) return;
         const problem = diagnose(pr);
-        if (!problem || !shouldAttempt(this.attempts, pr)) continue;
-        await this.fix(pr, problem);
+        if (problem) {
+          if (shouldAttempt(this.attempts, pr)) await this.fix(pr, problem);
+          continue;
+        }
+        if (canUpdate(pr) && (await this.isBehind(pr))) await this.updateBranch(pr);
       }
       this.lastTick = new Date().toLocaleTimeString();
     } catch (error) {
@@ -191,6 +202,25 @@ class Babysitter {
       if (view.code === 0) logs.push(view.stdout);
     }
     return logs.join("\n").slice(-MAX_LOG_CHARS);
+  }
+
+  private async isBehind(pr: PullRequest): Promise<boolean> {
+    // Exit code 1: the base tip is not in the PR's history. Other codes (missing objects) skip.
+    const result = await this.run("git", ["merge-base", "--is-ancestor", `origin/${pr.baseRefName}`, pr.headRefOid]);
+    return result.code === 1;
+  }
+
+  private async updateBranch(pr: PullRequest): Promise<void> {
+    const key = `${pr.number}:${pr.headRefOid}`;
+    if (this.failedUpdates.has(key)) return;
+    this.ctx.ui.setStatus(EXT_ID, `pr-babysit: updating #${pr.number}`);
+    const result = await this.run("gh", ["pr", "update-branch", String(pr.number)]);
+    if (result.code === 0) {
+      this.ctx.ui.notify(`pr-babysit: updated #${pr.number} with ${pr.baseRefName}`, "info");
+      return;
+    }
+    this.failedUpdates.add(key);
+    this.ctx.ui.notify(`pr-babysit: could not update #${pr.number}: ${result.stderr.trim().split("\n").pop() ?? result.code}`, "warning");
   }
 
   private async worktreePath(number: number): Promise<string> {

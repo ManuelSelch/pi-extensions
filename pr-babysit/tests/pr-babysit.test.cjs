@@ -144,3 +144,22 @@ test('does not push when pi reports failure or history was rewritten', async () 
   assert.equal(rewritten.calls.some((c) => c.args[0] === 'push'), false);
   assert.ok(rewritten.notices.some((n) => n.text.includes('history was rewritten')));
 });
+
+test('only mergeable, non-draft, same-repo PRs can be updated', () => {
+  const { canUpdate } = load();
+  assert.equal(canUpdate(pr({})), true);
+  assert.equal(canUpdate(pr({ mergeable: 'UNKNOWN' })), false);
+  assert.equal(canUpdate(pr({ isDraft: true })), false);
+  assert.equal(canUpdate(pr({ isCrossRepository: true })), false);
+});
+
+test('updates a healthy PR whose base moved on, and leaves an up-to-date one alone', async () => {
+  const behind = await runOnce({ 'gh pr': (args) => (args[1] === 'list' ? prList({}) : {}), 'git merge-base': { code: 1 } });
+  const update = behind.calls.find((c) => c.command === 'gh' && c.args[1] === 'update-branch');
+  assert.deepEqual([...update.args], ['pr', 'update-branch', '7']);
+  assert.equal(behind.calls.some((c) => c.command === 'pi' || c.args[0] === 'push'), false);
+  assert.ok(behind.notices.some((n) => n.text === 'pr-babysit: updated #7 with main'));
+
+  const current = await runOnce({ 'gh pr': prList({}), 'git merge-base': { code: 0 } });
+  assert.equal(current.calls.some((c) => c.args[1] === 'update-branch'), false);
+});
