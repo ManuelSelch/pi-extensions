@@ -4,12 +4,13 @@
  * - /pr-babysit start [minutes] polls the open PRs of the current repository.
  * - A PR with merge conflicts or failed checks gets a detached worktree, the base branch is
  *   merged in and a headless `pi -p` run fixes conflicts or CI.
- * - The result is pushed with a plain push (never force) when the child reports success and
- *   the new HEAD descends from the old one.
+ * - Plain-push only after child success, merge/history guards and independent verification.
+ * - Cancellation drains execution; repository locking and unique worktrees protect retries.
  * - A healthy PR whose base branch moved on is updated with `gh pr update-branch` (merge).
  */
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
@@ -36,14 +37,23 @@ export type PullRequest = {
   statusCheckRollup: CheckItem[] | null;
 };
 export type Problem = "conflict" | "ci";
+type Verification = { verify: string[]; timeoutSeconds: number };
 type Attempt = { sha: string; attempts: number; pushedSha?: string };
 type Exec = ExtensionAPI["exec"];
 
 const FAILED_CONCLUSIONS = new Set(["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"]);
 
+function checksSettled(pr: PullRequest): boolean {
+  return pr.statusCheckRollup !== null && pr.statusCheckRollup.every((check) =>
+    check.__typename === "StatusContext"
+      ? ["SUCCESS", "FAILURE", "ERROR"].includes(check.state ?? "")
+      : check.__typename === "CheckRun" && check.status === "COMPLETED" && Boolean(check.conclusion),
+  );
+}
+
 /** Returns what needs fixing, or undefined when the PR is fine, pending or out of reach. */
 export function diagnose(pr: PullRequest): Problem | undefined {
-  if (pr.isDraft || pr.isCrossRepository) return undefined;
+  if (pr.isDraft || pr.isCrossRepository || !["MERGEABLE", "CONFLICTING"].includes(pr.mergeable) || !checksSettled(pr)) return undefined;
   if (pr.mergeable === "CONFLICTING") return "conflict";
   const checks = pr.statusCheckRollup ?? [];
   const failed = checks.some((check) =>
@@ -55,7 +65,10 @@ export function diagnose(pr: PullRequest): Problem | undefined {
 
 /** A PR GitHub can update with a merge commit; whether it is behind is checked with git. */
 export function canUpdate(pr: PullRequest): boolean {
-  return !pr.isDraft && !pr.isCrossRepository && pr.mergeable === "MERGEABLE";
+  return !pr.isDraft && !pr.isCrossRepository && pr.mergeable === "MERGEABLE" && checksSettled(pr) &&
+    (pr.statusCheckRollup ?? []).every((check) => check.__typename === "StatusContext"
+      ? check.state === "SUCCESS"
+      : ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(check.conclusion ?? ""));
 }
 
 /** Decides whether this head commit should be attempted, updating the attempt record. */
@@ -70,14 +83,10 @@ export function shouldAttempt(attempts: Map<number, Attempt>, pr: PullRequest): 
 }
 
 export function parseResult(output: string): { fixed: boolean; reason: string } {
-  const line = output
-    .split(/\r?\n/)
-    .reverse()
-    .find((entry) => entry.includes(RESULT_MARKER));
-  if (!line) return { fixed: false, reason: "no result line from pi" };
-  const value = line.slice(line.indexOf(RESULT_MARKER) + RESULT_MARKER.length).trim();
-  if (/^fixed\b/i.test(value)) return { fixed: true, reason: value };
-  return { fixed: false, reason: value || "failed" };
+  const line = output.trimEnd().split(/\r?\n/).pop() ?? "";
+  if (line === `${RESULT_MARKER} fixed`) return { fixed: true, reason: "fixed" };
+  const failure = line.match(/^BABYSIT_RESULT: (failed(?: .*)?)$/);
+  return { fixed: false, reason: failure?.[1] ?? "no valid final result line from pi" };
 }
 
 export function buildPrompt(pr: PullRequest, problem: Problem, mergeConflicted: boolean, ciLog: string): string {
@@ -110,10 +119,9 @@ export function buildPrompt(pr: PullRequest, problem: Problem, mergeConflicted: 
 
 class Babysitter {
   private timer: ReturnType<typeof setTimeout> | undefined;
-  private abort: AbortController | undefined;
-  private running = false;
+  private readonly abort = new AbortController();
+  private inFlight: Promise<void> = Promise.resolve();
   private readonly attempts = new Map<number, Attempt>();
-  private readonly failedUpdates = new Set<string>();
   lastTick: string | undefined;
 
   constructor(
@@ -124,67 +132,96 @@ class Babysitter {
   ) {}
 
   get active(): boolean {
-    return this.abort !== undefined;
+    return !this.abort.signal.aborted;
   }
 
   start(): void {
-    this.abort = new AbortController();
-    void this.loop();
+    this.poll(false);
   }
 
-  async once(): Promise<void> {
-    this.abort = new AbortController();
-    await this.tick();
-    this.stop();
+  once(): Promise<void> {
+    return this.poll(true);
   }
 
-  stop(): void {
+  async stop(): Promise<void> {
+    this.abort.abort();
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
-    this.abort?.abort();
-    this.abort = undefined;
+    await this.inFlight;
     this.ctx.ui.setStatus(EXT_ID, undefined);
   }
 
-  private async loop(): Promise<void> {
-    if (!this.abort) return;
-    await this.tick();
-    if (!this.abort) return;
-    this.timer = setTimeout(() => void this.loop(), this.intervalMinutes * 60 * 1000);
+  private poll(once: boolean): Promise<void> {
+    this.inFlight = this.tick();
+    return this.inFlight.then(() => {
+      if (once) return this.stop();
+      if (this.active) this.timer = setTimeout(() => { void this.poll(false); }, this.intervalMinutes * 60 * 1000);
+    });
   }
 
   async tick(): Promise<void> {
-    if (this.running) return;
-    this.running = true;
+    let lock: string | undefined;
     try {
       this.ctx.ui.setStatus(EXT_ID, "pr-babysit: polling");
+      const common = (await this.runOrThrow("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"])).trim();
+      const lockPath = join(common, "pr-babysit.lock");
+      try {
+        mkdirSync(lockPath);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "EEXIST") throw new Error(`another babysitter owns ${lockPath}; not polling`);
+        throw error;
+      }
+      lock = lockPath;
       const prs = await this.listPullRequests();
       await this.runOrThrow("git", ["fetch", "--quiet", "origin"]);
       for (const pr of prs) {
-        if (!this.abort) return;
-        const problem = diagnose(pr);
-        if (problem) {
-          if (shouldAttempt(this.attempts, pr)) await this.fix(pr, problem);
-          continue;
+        this.abort.signal.throwIfAborted();
+        const previous = this.attempts.get(pr.number);
+        let reserved = false;
+        let attempted = false;
+        try {
+          const problem = diagnose(pr);
+          if (problem) {
+            reserved = shouldAttempt(this.attempts, pr);
+            if (reserved) await this.fix(pr, problem, common, () => { attempted = true; });
+          } else if (canUpdate(pr) && (await this.isBehind(pr))) {
+            await this.updateBranch(pr);
+          }
+        } catch (error) {
+          if (reserved && !attempted) {
+            if (previous) this.attempts.set(pr.number, previous);
+            else this.attempts.delete(pr.number);
+          }
+          this.abort.signal.throwIfAborted();
+          this.ctx.ui.notify(`pr-babysit: #${pr.number}: ${message(error)}`, "error");
         }
-        if (canUpdate(pr) && (await this.isBehind(pr))) await this.updateBranch(pr);
       }
       this.lastTick = new Date().toLocaleTimeString();
     } catch (error) {
-      if (this.abort) this.ctx.ui.notify(`pr-babysit: ${message(error)}`, "error");
+      if (this.active) this.ctx.ui.notify(`pr-babysit: ${message(error)}`, "error");
     } finally {
-      this.running = false;
-      if (this.abort) this.ctx.ui.setStatus(EXT_ID, `pr-babysit: every ${this.intervalMinutes}m`);
+      if (lock) {
+        try {
+          rmSync(lock, { recursive: true });
+        } catch (error) {
+          this.ctx.ui.notify(`pr-babysit: could not release ${lock}: ${message(error)}`, "error");
+        }
+      }
+      if (this.active) this.ctx.ui.setStatus(EXT_ID, `pr-babysit: every ${this.intervalMinutes}m`);
     }
   }
 
   private async run(command: string, args: string[], cwd = this.cwd, timeout = GIT_TIMEOUT_MS) {
-    return this.exec(command, args, { cwd, timeout, signal: this.abort?.signal });
+    const signal = this.abort.signal;
+    signal.throwIfAborted();
+    const result = await this.exec(command, args, { cwd, timeout, signal });
+    signal.throwIfAborted();
+    return result;
   }
 
   private async runOrThrow(command: string, args: string[], cwd = this.cwd): Promise<string> {
     const result = await this.run(command, args, cwd);
-    if (result.code !== 0) throw new Error(`${command} ${args[0]} failed: ${result.stderr.trim().split("\n").pop() ?? result.code}`);
+    if (result.killed || result.code !== 0) throw new Error(`${command} ${args[0]} failed: ${result.stderr.trim().split("\n").pop() ?? result.code}`);
     return result.stdout;
   }
 
@@ -207,60 +244,98 @@ class Babysitter {
   private async isBehind(pr: PullRequest): Promise<boolean> {
     // Exit code 1: the base tip is not in the PR's history. Other codes (missing objects) skip.
     const result = await this.run("git", ["merge-base", "--is-ancestor", `origin/${pr.baseRefName}`, pr.headRefOid]);
-    return result.code === 1;
+    return !result.killed && result.code === 1;
   }
 
   private async updateBranch(pr: PullRequest): Promise<void> {
-    const key = `${pr.number}:${pr.headRefOid}`;
-    if (this.failedUpdates.has(key)) return;
     this.ctx.ui.setStatus(EXT_ID, `pr-babysit: updating #${pr.number}`);
     const result = await this.run("gh", ["pr", "update-branch", String(pr.number)]);
-    if (result.code === 0) {
+    if (!result.killed && result.code === 0) {
       this.ctx.ui.notify(`pr-babysit: updated #${pr.number} with ${pr.baseRefName}`, "info");
       return;
     }
-    this.failedUpdates.add(key);
     this.ctx.ui.notify(`pr-babysit: could not update #${pr.number}: ${result.stderr.trim().split("\n").pop() ?? result.code}`, "warning");
   }
 
-  private async worktreePath(number: number): Promise<string> {
-    const common = (await this.runOrThrow("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"])).trim();
-    const repo = basename(common.replace(/\/\.git$/, ""));
-    return join(homedir(), ".worktrees", repo, `pr-babysit-${number}`);
+  private async verification(): Promise<Verification> {
+    const root = (await this.runOrThrow("git", ["rev-parse", "--show-toplevel"])).trim();
+    const path = join(root, ".pi", "pr-babysit.json");
+    const config = JSON.parse(readFileSync(path, "utf8"));
+    if (!config || !Array.isArray(config.verify) || config.verify.length === 0 ||
+      !config.verify.every((arg: unknown) => typeof arg === "string" && !arg.includes("\0")) || !config.verify[0].trim())
+      throw new Error(`${path}: verify must be a nonempty command/argument array`);
+    const timeoutSeconds = config.timeoutSeconds ?? CHILD_TIMEOUT_MS / 1000;
+    if (!Number.isFinite(timeoutSeconds) || timeoutSeconds <= 0 || timeoutSeconds > 86400)
+      throw new Error(`${path}: timeoutSeconds must be between 0 and 86400 (exclusive of 0)`);
+    return { verify: [...config.verify], timeoutSeconds };
   }
 
-  private async fix(pr: PullRequest, problem: Problem): Promise<void> {
+  private worktreePath(common: string, number: number): string {
+    const repo = basename(common.replace(/\/\.git$/, ""));
+    const identity = createHash("sha256").update(common).digest("hex").slice(0, 12);
+    return join(homedir(), ".worktrees", `${repo}-${identity}`, `pr-babysit-${number}-${randomUUID()}`);
+  }
+
+  private async fix(pr: PullRequest, problem: Problem, common: string, onAttempt: () => void): Promise<void> {
     const label = `#${pr.number} (${problem === "conflict" ? "merge conflict" : "CI"})`;
     this.ctx.ui.setStatus(EXT_ID, `pr-babysit: fixing ${label}`);
     this.ctx.ui.notify(`pr-babysit: fixing ${label}`, "info");
-    const path = await this.worktreePath(pr.number);
-    await this.run("git", ["worktree", "remove", "--force", path]);
+    // Snapshot the trusted checkout's command before the child can edit its worktree.
+    const verification = await this.verification();
+    const path = this.worktreePath(common, pr.number);
     await this.runOrThrow("git", ["fetch", "origin", pr.headRefName, pr.baseRefName]);
     await this.runOrThrow("git", ["worktree", "add", "--detach", path, pr.headRefOid]);
 
-    const merge = await this.run("git", ["merge", "--no-edit", `origin/${pr.baseRefName}`], path);
-    const mergeConflicted = merge.code !== 0;
-    // A conflict PR that merges cleanly had a stale mergeable flag; the merge is the fix.
-    if (problem === "ci" || mergeConflicted) {
-      const ciLog = problem === "ci" ? await this.failedLog(pr) : "";
-      const child = await this.run("pi", ["-p", "--no-session", buildPrompt(pr, problem, mergeConflicted, ciLog)], path, CHILD_TIMEOUT_MS);
-      const logPath = this.writeLog(pr, child.stdout + "\n--- stderr ---\n" + child.stderr);
-      const result = child.killed ? { fixed: false, reason: "pi timed out or was stopped" } : parseResult(child.stdout);
-      if (!result.fixed) return this.giveUp(pr, path, `${result.reason} (log: ${logPath})`);
+    let repairStarted = false;
+    try {
+      const merge = await this.run("git", ["merge", "--no-edit", `origin/${pr.baseRefName}`], path);
+      const unmerged = await this.runOrThrow("git", ["diff", "--name-only", "--diff-filter=U"], path);
+      const mergeConflicted = merge.code === 1 && Boolean(unmerged.trim());
+      if (merge.killed || (merge.code !== 0 && !mergeConflicted))
+        throw new Error("merge failed without resolvable conflicts");
+      repairStarted = true;
+      onAttempt();
+      // A conflict PR that merges cleanly had a stale mergeable flag; the merge is the fix.
+      if (problem === "ci" || mergeConflicted) {
+        const ciLog = problem === "ci" ? await this.failedLog(pr) : "";
+        const child = await this.run("pi", ["-p", "--no-session", buildPrompt(pr, problem, mergeConflicted, ciLog)], path, CHILD_TIMEOUT_MS);
+        const logPath = this.writeLog(pr, child.stdout + "\n--- stderr ---\n" + child.stderr);
+        const result = child.killed || child.code !== 0
+          ? { fixed: false, reason: `pi failed (exit ${child.code}${child.killed ? ", killed" : ""})` }
+          : parseResult(child.stdout);
+        if (!result.fixed) return this.giveUp(pr, path, `${result.reason} (log: ${logPath})`);
+      }
+
+      const pendingMerge = await this.run("git", ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"], path);
+      if (pendingMerge.killed || pendingMerge.code !== 1) return this.giveUp(pr, path, "merge state is unfinished or unavailable");
+      const status = await this.runOrThrow("git", ["status", "--porcelain"], path);
+      if (status.trim()) return this.giveUp(pr, path, "worktree has uncommitted changes");
+      const head = (await this.runOrThrow("git", ["rev-parse", "HEAD"], path)).trim();
+      if (head === pr.headRefOid) return this.giveUp(pr, path, "no new commit");
+      const descends = await this.run("git", ["merge-base", "--is-ancestor", pr.headRefOid, head], path);
+      if (descends.killed || descends.code !== 0) return this.giveUp(pr, path, "history was rewritten; not pushing");
+      const includesBase = await this.run("git", ["merge-base", "--is-ancestor", `origin/${pr.baseRefName}`, head], path);
+      if (includesBase.killed || includesBase.code !== 0) return this.giveUp(pr, path, "base branch was not integrated");
+
+      const [command, ...args] = verification.verify;
+      const checked = await this.run(command, args, path, verification.timeoutSeconds * 1000);
+      const logPath = this.writeLog(pr, checked.stdout + "\n--- verification stderr ---\n" + checked.stderr);
+      if (checked.killed || checked.code !== 0) return this.giveUp(pr, path, `verification failed (log: ${logPath})`);
+      const verifiedHead = (await this.runOrThrow("git", ["rev-parse", "HEAD"], path)).trim();
+      const verifiedStatus = await this.runOrThrow("git", ["status", "--porcelain"], path);
+      if (verifiedHead !== head || verifiedStatus.trim()) return this.giveUp(pr, path, "verification changed HEAD or left uncommitted files");
+
+      const push = await this.run("git", ["push", "origin", `${head}:refs/heads/${pr.headRefName}`], path);
+      if (push.killed || push.code !== 0) return this.giveUp(pr, path, "push rejected (branch moved?)");
+      this.attempts.set(pr.number, { ...this.attempts.get(pr.number)!, pushedSha: head });
+      // Never force cleanup: preserve files that appeared after verification.
+      const cleanup = await this.run("git", ["worktree", "remove", path]);
+      this.ctx.ui.notify(`pr-babysit: pushed fix for ${label}${cleanup.code !== 0 || cleanup.killed ? `; worktree kept at ${path}` : ""}`, "info");
+    } catch (error) {
+      this.abort.signal.throwIfAborted();
+      if (!repairStarted) throw new Error(`${message(error)}; worktree kept at ${path}`);
+      this.giveUp(pr, path, message(error));
     }
-
-    const status = await this.runOrThrow("git", ["status", "--porcelain"], path);
-    if (status.trim()) return this.giveUp(pr, path, "worktree has uncommitted changes");
-    const head = (await this.runOrThrow("git", ["rev-parse", "HEAD"], path)).trim();
-    if (head === pr.headRefOid) return this.giveUp(pr, path, "no new commit");
-    const descends = await this.run("git", ["merge-base", "--is-ancestor", pr.headRefOid, head], path);
-    if (descends.code !== 0) return this.giveUp(pr, path, "history was rewritten; not pushing");
-
-    const push = await this.run("git", ["push", "origin", `HEAD:refs/heads/${pr.headRefName}`], path);
-    if (push.code !== 0) return this.giveUp(pr, path, "push rejected (branch moved?)");
-    this.attempts.set(pr.number, { ...this.attempts.get(pr.number)!, pushedSha: head });
-    await this.run("git", ["worktree", "remove", "--force", path]);
-    this.ctx.ui.notify(`pr-babysit: pushed fix for ${label}`, "info");
   }
 
   private giveUp(pr: PullRequest, path: string, reason: string): void {
@@ -269,7 +344,7 @@ class Babysitter {
 
   private writeLog(pr: PullRequest, text: string): string {
     mkdirSync(LOG_DIR, { recursive: true });
-    const path = join(LOG_DIR, `pr-${pr.number}-${pr.headRefOid.slice(0, 7)}-${Date.now()}.log`);
+    const path = join(LOG_DIR, `pr-${pr.number}-${pr.headRefOid.slice(0, 7)}-${randomUUID()}.log`);
     writeFileSync(path, text);
     return path;
   }
@@ -281,11 +356,17 @@ function message(error: unknown): string {
 
 export default function prBabysitExtension(pi: ExtensionAPI): void {
   let sitter: Babysitter | undefined;
+  let transitions: Promise<void> = Promise.resolve();
+  const transition = (action: () => Promise<void>): Promise<void> => {
+    const next = transitions.then(action);
+    transitions = next.catch(() => {});
+    return next;
+  };
 
-  pi.on("session_shutdown", () => {
-    sitter?.stop();
+  pi.on("session_shutdown", () => transition(async () => {
+    await sitter?.stop();
     sitter = undefined;
-  });
+  }));
 
   pi.registerCommand("pr-babysit", {
     description: "Watch open PRs and fix merge conflicts or CI failures: start [minutes] | once | stop | status",
@@ -299,32 +380,34 @@ export default function prBabysitExtension(pi: ExtensionAPI): void {
         ctx.ui.notify(`pr-babysit: ${text}`, "info");
         return;
       }
-      if (action === "stop") {
-        sitter?.stop();
-        sitter = undefined;
-        ctx.ui.notify("pr-babysit: stopped", "info");
-        return;
-      }
-      if (action !== "start" && action !== "once") {
-        ctx.ui.notify("Usage: /pr-babysit start [minutes] | once | stop | status", "warning");
-        return;
-      }
-      const minutes = minutesArg ? Number(minutesArg) : DEFAULT_INTERVAL_MINUTES;
-      if (!Number.isFinite(minutes) || minutes <= 0) {
-        ctx.ui.notify("pr-babysit: minutes must be a positive number", "warning");
-        return;
-      }
-      sitter?.stop();
-      sitter = new Babysitter(pi.exec.bind(pi), ctx, ctx.cwd, minutes);
-      if (action === "start") {
-        sitter.start();
-        ctx.ui.notify(`pr-babysit: watching open PRs every ${minutes}m`, "info");
-        return;
-      }
-      const current = sitter;
-      ctx.ui.notify("pr-babysit: checking open PRs once", "info");
-      void current.once().finally(() => {
-        if (sitter === current) sitter = undefined;
+      return transition(async () => {
+        if (action === "stop") {
+          await sitter?.stop();
+          sitter = undefined;
+          ctx.ui.notify("pr-babysit: stopped", "info");
+          return;
+        }
+        if (action !== "start" && action !== "once") {
+          ctx.ui.notify("Usage: /pr-babysit start [minutes] | once | stop | status", "warning");
+          return;
+        }
+        const minutes = minutesArg ? Number(minutesArg) : DEFAULT_INTERVAL_MINUTES;
+        if (!Number.isFinite(minutes) || minutes <= 0) {
+          ctx.ui.notify("pr-babysit: minutes must be a positive number", "warning");
+          return;
+        }
+        await sitter?.stop();
+        sitter = new Babysitter(pi.exec.bind(pi), ctx, ctx.cwd, minutes);
+        if (action === "start") {
+          sitter.start();
+          ctx.ui.notify(`pr-babysit: watching open PRs every ${minutes}m`, "info");
+          return;
+        }
+        const current = sitter;
+        ctx.ui.notify("pr-babysit: checking open PRs once", "info");
+        void current.once().finally(() => {
+          if (sitter === current) sitter = undefined;
+        });
       });
     },
   });
