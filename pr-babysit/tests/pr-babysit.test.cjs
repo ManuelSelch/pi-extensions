@@ -116,6 +116,18 @@ const deferred = () => {
   return { promise, resolve };
 };
 
+test('mine once lists only PRs assigned to the authenticated user', async () => {
+  const app = driver({ 'gh pr': { stdout: '[]' } });
+
+  await app.command('mine once');
+  await app.done;
+
+  const list = app.calls.find(c => c.command === 'gh' && c.args[0] === 'pr');
+  assert.ok(list);
+  assert.equal(list.args.at(-2), '--assignee');
+  assert.equal(list.args.at(-1), '@me');
+});
+
 test('requires an exact result marker on the final nonblank line', () => {
   const { parseResult } = load();
   for (const output of ['prefix BABYSIT_RESULT: fixed', 'BABYSIT_RESULT: fixed maybe', 'BABYSIT_RESULT: fixed\nactually failed'])

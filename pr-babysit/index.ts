@@ -129,6 +129,7 @@ class Babysitter {
     private readonly ctx: ExtensionCommandContext,
     private readonly cwd: string,
     readonly intervalMinutes: number,
+    readonly assignedToMe: boolean,
   ) {}
 
   get active(): boolean {
@@ -227,7 +228,9 @@ class Babysitter {
 
   private async listPullRequests(): Promise<PullRequest[]> {
     const fields = "number,title,headRefName,baseRefName,headRefOid,isDraft,isCrossRepository,mergeable,statusCheckRollup";
-    return JSON.parse(await this.runOrThrow("gh", ["pr", "list", "--state", "open", "--limit", "100", "--json", fields]));
+    const args = ["pr", "list", "--state", "open", "--limit", "100", "--json", fields];
+    if (this.assignedToMe) args.push("--assignee", "@me");
+    return JSON.parse(await this.runOrThrow("gh", args));
   }
 
   private async failedLog(pr: PullRequest): Promise<string> {
@@ -369,14 +372,17 @@ export default function prBabysitExtension(pi: ExtensionAPI): void {
   }));
 
   pi.registerCommand("pr-babysit", {
-    description: "Watch open PRs and fix merge conflicts or CI failures: start [minutes] | once | stop | status",
+    description: "Watch open PRs and fix merge conflicts or CI failures: start [minutes] | once | mine [start [minutes] | once] | stop | status",
     getArgumentCompletions(prefix) {
-      return ["start", "once", "stop", "status"].filter((value) => value.startsWith(prefix)).map((value) => ({ value, label: value }));
+      return ["start", "once", "mine", "stop", "status"].filter((value) => value.startsWith(prefix)).map((value) => ({ value, label: value }));
     },
     async handler(args, ctx) {
-      const [action = "status", minutesArg] = args.trim().split(/\s+/).filter(Boolean);
+      const parts = args.trim().split(/\s+/).filter(Boolean);
+      const assignedToMe = parts[0] === "mine";
+      if (assignedToMe) parts.shift();
+      const [action = assignedToMe ? "start" : "status", minutesArg] = parts;
       if (action === "status") {
-        const text = sitter?.active ? `running every ${sitter.intervalMinutes}m; last poll ${sitter.lastTick ?? "pending"}` : "stopped";
+        const text = sitter?.active ? `running${sitter.assignedToMe ? " (assigned to me)" : ""} every ${sitter.intervalMinutes}m; last poll ${sitter.lastTick ?? "pending"}` : "stopped";
         ctx.ui.notify(`pr-babysit: ${text}`, "info");
         return;
       }
@@ -387,8 +393,8 @@ export default function prBabysitExtension(pi: ExtensionAPI): void {
           ctx.ui.notify("pr-babysit: stopped", "info");
           return;
         }
-        if (action !== "start" && action !== "once") {
-          ctx.ui.notify("Usage: /pr-babysit start [minutes] | once | stop | status", "warning");
+        if ((action !== "start" && action !== "once") || (assignedToMe && parts.length > (action === "start" ? 2 : 1))) {
+          ctx.ui.notify("Usage: /pr-babysit start [minutes] | once | mine [start [minutes] | once] | stop | status", "warning");
           return;
         }
         const minutes = minutesArg ? Number(minutesArg) : DEFAULT_INTERVAL_MINUTES;
@@ -397,14 +403,14 @@ export default function prBabysitExtension(pi: ExtensionAPI): void {
           return;
         }
         await sitter?.stop();
-        sitter = new Babysitter(pi.exec.bind(pi), ctx, ctx.cwd, minutes);
+        sitter = new Babysitter(pi.exec.bind(pi), ctx, ctx.cwd, minutes, assignedToMe);
         if (action === "start") {
           sitter.start();
-          ctx.ui.notify(`pr-babysit: watching open PRs every ${minutes}m`, "info");
+          ctx.ui.notify(`pr-babysit: watching open PRs${assignedToMe ? " assigned to me" : ""} every ${minutes}m`, "info");
           return;
         }
         const current = sitter;
-        ctx.ui.notify("pr-babysit: checking open PRs once", "info");
+        ctx.ui.notify(`pr-babysit: checking open PRs${assignedToMe ? " assigned to me" : ""} once`, "info");
         void current.once().finally(() => {
           if (sitter === current) sitter = undefined;
         });

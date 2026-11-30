@@ -6,6 +6,7 @@
 
 - `/pr-babysit start [minutes]`: poll every 5 minutes, or the given interval.
 - `/pr-babysit once`: one pass in the background.
+- `/pr-babysit mine [start [minutes] | once]`: watch only open PRs assigned to the authenticated GitHub user; defaults to starting a watcher. The same repairs and branch updates apply.
 - `/pr-babysit stop`: cancel and wait for in-flight execution before reporting stopped.
 - `/pr-babysit status`: show running state and last poll.
 - Shutdown, reload and restart drain the old run before releasing its repository lock.
@@ -41,6 +42,6 @@
 - Attempt memory is per watcher; stopping/restarting or reloading resets it.
 - A crash can leave a lock. Confirm no babysitter or child is still running before manually removing `<git-common-dir>/pr-babysit.lock`. Retained worktrees require manual inspection and cleanup.
 - The child and verification command run with your account's permissions, not in a sandbox. Prompt instructions are not a security boundary; use only trusted repositories and review retained fixes.
-- Watches the first 100 open PRs, including teammates' branches. Every base update can start CI again on healthy PRs.
+- Watches the first 100 matching open PRs, including teammates' branches unless using `mine`. Every base update can start CI again on healthy PRs.
 - Pull branch updates into local checkouts with `git pull --ff-only`.
 - Tests: [regressions](../../pr-babysit/tests/pr-babysit.test.cjs), [local Git integration](../../pr-babysit/tests/integration/git.test.cjs). GitHub and model behavior are stubbed; Git integration uses real temporary repositories and local pushes.
