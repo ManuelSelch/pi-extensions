@@ -24,7 +24,9 @@ function load(options = {}) {
         rmSync: path => locks.delete(path),
         readFileSync() {
           if (options.missingConfig) throw Object.assign(new Error('missing'), { code: 'ENOENT' });
-          return options.config ?? JSON.stringify({ verify: ['verify-repo'] });
+          const config = options.config ?? JSON.stringify({ verify: ['verify-repo'] });
+          try { return JSON.stringify({ repositories: { '/src/studio': JSON.parse(config) } }); }
+          catch { return config; }
         },
         writeFileSync: (path, text) => written.push({ path, text }),
       };

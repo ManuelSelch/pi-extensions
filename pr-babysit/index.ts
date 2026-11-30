@@ -12,7 +12,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 
 const EXT_ID = "pr-babysit";
@@ -260,10 +260,19 @@ class Babysitter {
     this.ctx.ui.notify(`pr-babysit: could not update #${pr.number}: ${result.stderr.trim().split("\n").pop() ?? result.code}`, "warning");
   }
 
-  private async verification(): Promise<Verification> {
-    const root = (await this.runOrThrow("git", ["rev-parse", "--show-toplevel"])).trim();
-    const path = join(root, ".pi", "pr-babysit.json");
-    const config = JSON.parse(readFileSync(path, "utf8"));
+  private async verification(common: string): Promise<Verification> {
+    const root = basename(common) === ".git" ? dirname(common) : common;
+    const path = join(homedir(), ".pi", "agent", "pr-babysit.json");
+    let contents: string;
+    try {
+      contents = readFileSync(path, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new Error(`${path}: create user verification configuration for ${root}`);
+      throw error;
+    }
+    const settings = JSON.parse(contents);
+    const config = settings?.repositories?.[root];
+    if (!config) throw new Error(`${path}: no verification configured for ${root}`);
     if (!config || !Array.isArray(config.verify) || config.verify.length === 0 ||
       !config.verify.every((arg: unknown) => typeof arg === "string" && !arg.includes("\0")) || !config.verify[0].trim())
       throw new Error(`${path}: verify must be a nonempty command/argument array`);
@@ -283,8 +292,8 @@ class Babysitter {
     const label = `#${pr.number} (${problem === "conflict" ? "merge conflict" : "CI"})`;
     this.ctx.ui.setStatus(EXT_ID, `pr-babysit: fixing ${label}`);
     this.ctx.ui.notify(`pr-babysit: fixing ${label}`, "info");
-    // Snapshot the trusted checkout's command before the child can edit its worktree.
-    const verification = await this.verification();
+    // Snapshot the user-owned command before the child can edit its worktree.
+    const verification = await this.verification(common);
     const path = this.worktreePath(common, pr.number);
     await this.runOrThrow("git", ["fetch", "origin", pr.headRefName, pr.baseRefName]);
     await this.runOrThrow("git", ["worktree", "add", "--detach", path, pr.headRefOid]);

@@ -48,8 +48,8 @@ class GitDriver {
   configureVerification(outcome) {
     const script = outcome === 'fail' ? 'process.exit(1)' :
       `const fs=require('node:fs');if(fs.readFileSync('value.txt','utf8')!=='feature and base\\n')process.exit(1)`;
-    fs.mkdirSync(join(this.repo, '.pi'), { recursive: true });
-    fs.writeFileSync(join(this.repo, '.pi', 'pr-babysit.json'), JSON.stringify({ verify: [process.execPath, '-e', script] }));
+    fs.mkdirSync(join(this.home, '.pi', 'agent'), { recursive: true });
+    fs.writeFileSync(join(this.home, '.pi', 'agent', 'pr-babysit.json'), JSON.stringify({ repositories: { [fs.realpathSync(this.repo)]: { verify: [process.execPath, '-e', script] } } }));
   }
 
   async runRepair(mode = 'fix') {
