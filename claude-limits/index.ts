@@ -22,9 +22,9 @@ const WINDOWS = [
 	{ key: "7d", label: "7d" },
 ] as const;
 
-/** Where a filling window stops being background information and becomes a warning. */
-const WARN_PERCENT = 70;
-const CRITICAL_PERCENT = 90;
+/** Where a draining window stops being background information and becomes a warning. */
+const WARN_REMAINING = 30;
+const CRITICAL_REMAINING = 10;
 
 /** A header snapshot saved for the next start. */
 type Saved = { headers: Record<string, string>; at: string };
@@ -51,34 +51,38 @@ export function resetDate(value: string | undefined): Date | null {
 	return Number.isNaN(date.getTime()) ? null : date;
 }
 
-/** A clock time for today, or a short weekday and time for another day. */
-export function resetText(date: Date | null, now: Date = new Date()): string {
-	if (!date) return "";
-	const time = date.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-	return date.toDateString() === now.toDateString()
-		? time
-		: `${date.toLocaleDateString("de-DE", { weekday: "short" })} ${time}`;
+/** Time until the reset as `5h`, `1d20h` or `12m`, like pi-usage's Codex countdown. */
+export function resetCountdown(date: Date, now: Date = new Date()): string {
+	const totalMinutes = Math.max(0, Math.ceil((date.getTime() - now.getTime()) / 60_000));
+	const days = Math.floor(totalMinutes / 1_440);
+	const hours = Math.floor((totalMinutes % 1_440) / 60);
+	const minutes = totalMinutes % 60;
+	if (days > 0) return `${days}d${hours > 0 ? `${hours}h` : minutes > 0 ? `${minutes}m` : ""}`;
+	if (hours > 0) return `${hours}h${minutes > 0 ? `${minutes}m` : ""}`;
+	return `${minutes}m`;
 }
 
 /**
  * The status text for the saved headers, or `undefined` when nothing is known
- * yet. Colour is an accent: the percentage carries the meaning in any host.
+ * yet. It matches pi-usage's Codex label (`codex 100% ↻ 5h · 0% ↻ 1d20h`) and
+ * shows the remaining share of each window. Colour is an accent: the
+ * percentage carries the meaning in any host.
  */
 export function renderUsage(headers: Record<string, string>, theme: Theme, now: Date = new Date()): string | undefined {
 	const parts = WINDOWS.flatMap(({ key, label }) => {
 		const raw = headers[`${PREFIX}${key}-utilization`];
 		if (raw === undefined) return [];
-		const percent = Math.round(Number(raw) * 100);
-		// Past the reset the saved figure is stale: the window has started over.
 		const reset = resetDate(headers[`${PREFIX}${key}-reset`]);
-		if (reset && reset.getTime() < now.getTime()) return [theme.fg("dim", `${label} –`)];
-		const color: ThemeColor = percent >= CRITICAL_PERCENT ? "error" : percent >= WARN_PERCENT ? "warning" : "text";
-		// The reset time only matters once a window is filling up.
-		const when = percent >= WARN_PERCENT ? resetText(reset, now) : "";
-		const value = theme.fg(color, `${percent}%`) + (when ? theme.fg("dim", ` ${when}`) : "");
-		return [theme.fg("muted", `${label} `) + value];
+		// Past the reset the saved figure is stale: the window has started over.
+		const expired = reset !== null && reset.getTime() <= now.getTime();
+		const remaining = expired ? 100 : Math.min(100, Math.max(0, Math.round((1 - Number(raw)) * 100)));
+		const color: ThemeColor =
+			remaining <= CRITICAL_REMAINING ? "error" : remaining <= WARN_REMAINING ? "warning" : "text";
+		const value = theme.fg(color, `${remaining}%`);
+		if (!reset || expired) return [`${label}:${value}`];
+		return [`${value} ↻ ${resetCountdown(reset, now)}`];
 	});
-	return parts.length ? parts.join(" | ") : undefined;
+	return parts.length ? `claude ${parts.join(" · ")}` : undefined;
 }
 
 /** Providers whose usage counts against the Claude plan shown here. */
@@ -110,7 +114,19 @@ export default function claudeLimitsExtension(pi: ExtensionAPI): void {
 		ctx.ui.setStatus(STATUS_KEY, text);
 	};
 
-	pi.on("session_start", (_event, ctx) => render(ctx));
+	// The countdowns move on without a new event, so repaint once a minute.
+	let timer: ReturnType<typeof setInterval> | undefined;
+	pi.on("session_start", (_event, ctx) => {
+		render(ctx);
+		clearInterval(timer);
+		timer = setInterval(() => render(ctx), 60_000);
+		timer.unref?.();
+	});
+	pi.on("session_shutdown", (_event, ctx) => {
+		clearInterval(timer);
+		timer = undefined;
+		ctx.ui.setStatus(STATUS_KEY, undefined);
+	});
 	// Pi has already applied the new model when this fires.
 	pi.on("model_select", (_event, ctx) => render(ctx));
 
@@ -124,7 +140,4 @@ export default function claudeLimitsExtension(pi: ExtensionAPI): void {
 		} catch {}
 		render(ctx);
 	});
-
-	// The reset times move on without a new event.
-	pi.on("turn_end", (_event, ctx) => render(ctx));
 }

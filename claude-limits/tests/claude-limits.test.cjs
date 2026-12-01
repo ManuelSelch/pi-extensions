@@ -22,7 +22,7 @@ function load() {
   return module.exports;
 }
 
-const { isClaudeModel, rateLimitHeaders, resetDate, resetText, renderUsage } = load();
+const { isClaudeModel, rateLimitHeaders, resetDate, resetCountdown, renderUsage } = load();
 
 const plain = { fg: (_color, text) => text };
 const colored = { fg: (color, text) => `[${color}]${text}` };
@@ -65,86 +65,60 @@ test('has no date for missing or unparseable values', () => {
   assert.equal(resetDate('not a date'), null);
 });
 
-test('shows a clock time for today and a weekday for another day', () => {
-  assert.equal(resetText(new Date('2026-03-02T14:30:00'), NOW), '14:30');
-  assert.equal(resetText(new Date('2026-03-03T09:00:00'), NOW), 'Di 09:00');
-  assert.equal(resetText(null, NOW), '');
+const at = time => `2026-03-02T${time}:00`;
+const window = (key, utilization, reset) => ({
+  [`anthropic-ratelimit-unified-${key}-utilization`]: utilization,
+  ...(reset ? { [`anthropic-ratelimit-unified-${key}-reset`]: reset } : {}),
+});
+
+test('counts down to the reset in days, hours and minutes', () => {
+  assert.equal(resetCountdown(new Date(at('20:00')), NOW), '5h');
+  assert.equal(resetCountdown(new Date(at('16:30')), NOW), '1h30m');
+  assert.equal(resetCountdown(new Date(at('15:12')), NOW), '12m');
+  assert.equal(resetCountdown(new Date('2026-03-04T11:00:00'), NOW), '1d20h');
+  assert.equal(resetCountdown(new Date('2026-03-03T15:05:00'), NOW), '1d5m');
 });
 
 test('hides the status until a window is known', () => {
   assert.equal(renderUsage({}, plain, NOW), undefined);
 });
 
-test('renders only the windows present in the headers', () => {
-  const text = renderUsage({ 'anthropic-ratelimit-unified-5h-utilization': '0.42' }, plain, NOW);
+test('shows the remaining share of a window and its reset countdown', () => {
+  const text = renderUsage(window('5h', '0.24', at('20:00')), plain, NOW);
 
-  assert.equal(text, '5h 42%');
+  assert.equal(text, 'claude 76% ↻ 5h');
 });
 
-test('rounds utilization to a whole percent', () => {
-  const text = renderUsage({ 'anthropic-ratelimit-unified-5h-utilization': '0.426' }, plain, NOW);
+test('rounds the remaining share to a whole percent', () => {
+  const text = renderUsage(window('5h', '0.426', at('20:00')), plain, NOW);
 
-  assert.equal(text, '5h 43%');
+  assert.equal(text, 'claude 57% ↻ 5h');
 });
 
-test('colors a window by how full it is', () => {
-  const header = value => ({ 'anthropic-ratelimit-unified-5h-utilization': value });
-
-  assert.equal(renderUsage(header('0.42'), colored, NOW), '[muted]5h [text]42%');
-  assert.equal(renderUsage(header('0.75'), colored, NOW), '[muted]5h [warning]75%');
-  assert.equal(renderUsage(header('0.95'), colored, NOW), '[muted]5h [error]95%');
+test('labels a window by name when its reset is unknown', () => {
+  assert.equal(renderUsage(window('5h', '0.24'), plain, NOW), 'claude 5h:76%');
 });
 
-test('hides the reset time while a window is below the warning level', () => {
+test('treats a window whose reset has passed as full again', () => {
+  const text = renderUsage(window('5h', '0.99', at('14:00')), plain, NOW);
+
+  assert.equal(text, 'claude 5h:100%');
+});
+
+test('colors a window by how little is left', () => {
+  const remaining = utilization => renderUsage(window('5h', utilization, at('20:00')), colored, NOW);
+
+  assert.equal(remaining('0.42'), 'claude [text]58% ↻ 5h');
+  assert.equal(remaining('0.75'), 'claude [warning]25% ↻ 5h');
+  assert.equal(remaining('0.95'), 'claude [error]5% ↻ 5h');
+});
+
+test('lists both windows like the Codex usage label', () => {
   const text = renderUsage(
-    {
-      'anthropic-ratelimit-unified-5h-utilization': '0.42',
-      'anthropic-ratelimit-unified-5h-reset': '2026-03-02T18:30:00',
-    },
+    { ...window('5h', '0', at('20:00')), ...window('7d', '1', '2026-03-04T11:00:00') },
     plain,
     NOW,
   );
 
-  assert.equal(text, '5h 42%');
-});
-
-test('shows the reset time once a window reaches the warning level', () => {
-  const text = renderUsage(
-    {
-      'anthropic-ratelimit-unified-7d-utilization': '0.82',
-      'anthropic-ratelimit-unified-7d-reset': '2026-03-03T09:00:00',
-    },
-    plain,
-    NOW,
-  );
-
-  assert.equal(text, '7d 82% Di 09:00');
-});
-
-test('marks a window whose reset has passed as stale instead of showing the old figure', () => {
-  const text = renderUsage(
-    {
-      'anthropic-ratelimit-unified-5h-utilization': '0.99',
-      'anthropic-ratelimit-unified-5h-reset': '2026-03-02T14:00:00',
-    },
-    plain,
-    NOW,
-  );
-
-  assert.equal(text, '5h –');
-});
-
-test('lists both windows without a middle-dot separator', () => {
-  const text = renderUsage(
-    {
-      'anthropic-ratelimit-unified-5h-utilization': '0.42',
-      'anthropic-ratelimit-unified-5h-reset': '2026-03-02T18:30:00',
-      'anthropic-ratelimit-unified-7d-utilization': '0.08',
-      'anthropic-ratelimit-unified-7d-reset': '2026-03-03T09:00:00',
-    },
-    plain,
-    NOW,
-  );
-
-  assert.equal(text, '5h 42% | 7d 8%');
+  assert.equal(text, 'claude 100% ↻ 5h · 0% ↻ 1d20h');
 });
