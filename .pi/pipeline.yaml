@@ -14,6 +14,11 @@ suites:
     cwd: .
     timeoutSeconds: 120
     auto: after-agent
+  claude-limits:
+    command: [npm, test, --, claude-limits]
+    cwd: .
+    timeoutSeconds: 120
+    auto: after-agent
   claude-rules:
     command: [npm, test, --, claude-rules]
     cwd: .

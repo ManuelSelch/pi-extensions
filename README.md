@@ -13,6 +13,7 @@ The [Claude Code marketplace](.claude-plugin/marketplace.json) lists compatible 
 | [agent-defaults/index.ts](agent-defaults/index.ts) | `/defaults` — edit global model, provider, thinking and enabled-model defaults. |
 | [ask-user/index.ts](ask-user/index.ts) | `ask_user` — interactive questions and text editing. |
 | [calendar/index.ts](calendar/index.ts) | `calendar_list`, `calendar_read` — sync and read configured calendars using vdirsyncer/khal. |
+| [claude-limits/index.ts](claude-limits/index.ts) | Show Claude plan usage (5-hour and weekly windows) as a status label. |
 | [context-badge/index.ts](context-badge/index.ts) | Show context-window usage as a status label. |
 | [extension-manager/index.ts](extension-manager/index.ts) | `/extensions` — manage local native exclusions and package enablement; save and restore defaults. |
 | [git-status/index.ts](git-status/index.ts) | Show repository/worktree Git status. |
