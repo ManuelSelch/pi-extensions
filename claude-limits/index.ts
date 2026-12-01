@@ -81,6 +81,13 @@ export function renderUsage(headers: Record<string, string>, theme: Theme, now: 
 	return parts.length ? parts.join(" | ") : undefined;
 }
 
+/** Providers whose usage counts against the Claude plan shown here. */
+const CLAUDE_PROVIDERS = new Set(["claude-bridge", "anthropic"]);
+
+export function isClaudeModel(model: { provider?: string } | undefined): boolean {
+	return CLAUDE_PROVIDERS.has(model?.provider ?? "");
+}
+
 function stateFile(): string {
 	return join(getAgentDir(), STATE_FILE);
 }
@@ -99,10 +106,13 @@ export default function claudeLimitsExtension(pi: ExtensionAPI): void {
 	const render = (ctx: ExtensionContext) => {
 		const theme = (ctx.ui as { theme?: Theme }).theme;
 		if (!theme?.fg) return;
-		ctx.ui.setStatus(STATUS_KEY, renderUsage(saved?.headers ?? {}, theme));
+		const text = isClaudeModel(ctx.model) ? renderUsage(saved?.headers ?? {}, theme) : undefined;
+		ctx.ui.setStatus(STATUS_KEY, text);
 	};
 
 	pi.on("session_start", (_event, ctx) => render(ctx));
+	// Pi has already applied the new model when this fires.
+	pi.on("model_select", (_event, ctx) => render(ctx));
 
 	pi.on("after_provider_response", (event, ctx) => {
 		const incoming = rateLimitHeaders(event.headers);

@@ -22,11 +22,18 @@ function load() {
   return module.exports;
 }
 
-const { rateLimitHeaders, resetDate, resetText, renderUsage } = load();
+const { isClaudeModel, rateLimitHeaders, resetDate, resetText, renderUsage } = load();
 
 const plain = { fg: (_color, text) => text };
 const colored = { fg: (color, text) => `[${color}]${text}` };
 const NOW = new Date('2026-03-02T15:00:00');
+
+test('treats only Claude providers as using the plan', () => {
+  assert.equal(isClaudeModel({ provider: 'claude-bridge' }), true);
+  assert.equal(isClaudeModel({ provider: 'anthropic' }), true);
+  assert.equal(isClaudeModel({ provider: 'openai-codex' }), false);
+  assert.equal(isClaudeModel(undefined), false);
+});
 
 test('keeps only rate-limit headers and lowercases their names', () => {
   const headers = rateLimitHeaders({
