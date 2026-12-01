@@ -71,24 +71,24 @@ test('hides the status until a window is known', () => {
 test('renders only the windows present in the headers', () => {
   const text = renderUsage({ 'anthropic-ratelimit-unified-5h-utilization': '0.42' }, plain, NOW);
 
-  assert.equal(text, '◔ 5h 42%');
+  assert.equal(text, '5h 42%');
 });
 
 test('rounds utilization to a whole percent', () => {
   const text = renderUsage({ 'anthropic-ratelimit-unified-5h-utilization': '0.426' }, plain, NOW);
 
-  assert.equal(text, '◔ 5h 43%');
+  assert.equal(text, '5h 43%');
 });
 
 test('colors a window by how full it is', () => {
   const header = value => ({ 'anthropic-ratelimit-unified-5h-utilization': value });
 
-  assert.equal(renderUsage(header('0.42'), colored, NOW), '◔ [muted]5h [text]42%');
-  assert.equal(renderUsage(header('0.75'), colored, NOW), '◔ [muted]5h [warning]75%');
-  assert.equal(renderUsage(header('0.95'), colored, NOW), '◔ [muted]5h [error]95%');
+  assert.equal(renderUsage(header('0.42'), colored, NOW), '[muted]5h [text]42%');
+  assert.equal(renderUsage(header('0.75'), colored, NOW), '[muted]5h [warning]75%');
+  assert.equal(renderUsage(header('0.95'), colored, NOW), '[muted]5h [error]95%');
 });
 
-test('shows the reset time for a window that has not run out', () => {
+test('hides the reset time while a window is below the warning level', () => {
   const text = renderUsage(
     {
       'anthropic-ratelimit-unified-5h-utilization': '0.42',
@@ -98,7 +98,20 @@ test('shows the reset time for a window that has not run out', () => {
     NOW,
   );
 
-  assert.equal(text, '◔ 5h 42% (18:30)');
+  assert.equal(text, '5h 42%');
+});
+
+test('shows the reset time once a window reaches the warning level', () => {
+  const text = renderUsage(
+    {
+      'anthropic-ratelimit-unified-7d-utilization': '0.82',
+      'anthropic-ratelimit-unified-7d-reset': '2026-03-03T09:00:00',
+    },
+    plain,
+    NOW,
+  );
+
+  assert.equal(text, '7d 82% Di 09:00');
 });
 
 test('marks a window whose reset has passed as stale instead of showing the old figure', () => {
@@ -111,7 +124,7 @@ test('marks a window whose reset has passed as stale instead of showing the old 
     NOW,
   );
 
-  assert.equal(text, '◔ 5h –');
+  assert.equal(text, '5h –');
 });
 
 test('lists both windows without a middle-dot separator', () => {
@@ -126,5 +139,5 @@ test('lists both windows without a middle-dot separator', () => {
     NOW,
   );
 
-  assert.equal(text, '◔ 5h 42% (18:30) | Woche 8% (Di 09:00)');
+  assert.equal(text, '5h 42% | 7d 8%');
 });

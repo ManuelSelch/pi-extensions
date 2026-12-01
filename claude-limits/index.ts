@@ -19,7 +19,7 @@ const PREFIX = "anthropic-ratelimit-unified-";
 
 const WINDOWS = [
 	{ key: "5h", label: "5h" },
-	{ key: "7d", label: "Woche" },
+	{ key: "7d", label: "7d" },
 ] as const;
 
 /** Where a filling window stops being background information and becomes a warning. */
@@ -73,11 +73,12 @@ export function renderUsage(headers: Record<string, string>, theme: Theme, now: 
 		const reset = resetDate(headers[`${PREFIX}${key}-reset`]);
 		if (reset && reset.getTime() < now.getTime()) return [theme.fg("dim", `${label} –`)];
 		const color: ThemeColor = percent >= CRITICAL_PERCENT ? "error" : percent >= WARN_PERCENT ? "warning" : "text";
-		const when = resetText(reset, now);
-		const value = theme.fg(color, `${percent}%`) + (when ? theme.fg("dim", ` (${when})`) : "");
+		// The reset time only matters once a window is filling up.
+		const when = percent >= WARN_PERCENT ? resetText(reset, now) : "";
+		const value = theme.fg(color, `${percent}%`) + (when ? theme.fg("dim", ` ${when}`) : "");
 		return [theme.fg("muted", `${label} `) + value];
 	});
-	return parts.length ? `◔ ${parts.join(" | ")}` : undefined;
+	return parts.length ? parts.join(" | ") : undefined;
 }
 
 function stateFile(): string {
