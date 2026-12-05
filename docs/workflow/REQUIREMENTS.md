@@ -1,5 +1,8 @@
 # Workflow Extension — Requirements
 
+- Current defaults: `mock`, `scenario`, `commit`, then `preview` (after custom steps). Plan and Design were removed at the user's request; the original planning requirements below describe the initial implementation.
+- Preview guides starting the implemented visual feature's managed preview at task end and sharing its link; it does not automate browser review.
+
 ## Goal
 Give the user independent control over the mock, plan, design, scenario, and commit workflow instructions. Extract those instructions from always-present guidance into editable prompt files, activated through a small Pi extension with global configuration and per-project overrides.
 

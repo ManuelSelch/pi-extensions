@@ -5,16 +5,6 @@
       "prompt": "workflow/prompts/mock.md",
       "skills": ["workflow/skills/mockup-first/SKILL.md"]
     },
-    "plan": {
-      "enabled": true,
-      "prompt": "workflow/prompts/plan.md",
-      "skills": ["workflow/skills/roles/analyst/SKILL.md"]
-    },
-    "design": {
-      "enabled": true,
-      "prompt": "workflow/prompts/design.md",
-      "skills": ["workflow/skills/roles/design-writing/SKILL.md"]
-    },
     "scenario": {
       "enabled": true,
       "prompt": "workflow/prompts/scenario.md",
@@ -23,6 +13,11 @@
     "commit": {
       "enabled": true,
       "prompt": "workflow/prompts/commit.md",
+      "skills": []
+    },
+    "preview": {
+      "enabled": true,
+      "prompt": "workflow/prompts/preview.md",
       "skills": []
     }
   }

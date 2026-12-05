@@ -17,13 +17,13 @@ async function fixture(t) {
 test('defaults point outside scanned skills and all steps are enabled', async t=>{
  const {store,cwd,agent}=await fixture(t);const s=await store.load(cwd,true);
  assert.equal(s.resolved.mock.prompt,path.join(agent,'workflow/prompts/mock.md'));
- assert.equal(s.resolved.design.skills[0],path.join(agent,'workflow/skills/roles/design-writing/SKILL.md'));
+ assert.equal(s.resolved.mock.skills[0],path.join(agent,'workflow/skills/mockup-first/SKILL.md'));
  assert.ok(Object.values(s.resolved).every(v=>v.enabled));
 });
 test('rereads JSON-owned defaults and anchors template paths to the agent directory',async t=>{
  const {agent,cwd,write}=await fixture(t);
  const defaultsFile=path.join(agent,'templates/workflow.default.json');
- const config={steps:Object.fromEntries(['mock','plan','design','scenario','commit'].map(s=>[s,{enabled:true,prompt:null,skills:[]}]))};
+ const config={steps:Object.fromEntries(['mock','scenario','commit','preview'].map(s=>[s,{enabled:true,prompt:null,skills:[]}]))};
  config.steps.mock={enabled:false,prompt:'custom.md',skills:['custom/SKILL.md']};
  await write(defaultsFile,config);
  const store=new WorkflowStore(agent,defaultsFile);
@@ -54,9 +54,9 @@ test('missing, malformed or incomplete shipped defaults never fall back to TypeS
 test('global popup saves retain fully explicit mappings and unrelated values',async t=>{
  const {agent,cwd,store,write}=await fixture(t);
  const file=path.join(agent,'workflow.json');
- const config={note:'keep',steps:{mock:{enabled:false,prompt:null,skills:[]},plan:{enabled:true,prompt:'mine.md',skills:['mine/SKILL.md']}}};
- await write(file,config);await store.save(await store.load(cwd,true,'global'),{plan:false});
- config.steps.plan.enabled=false;
+ const config={note:'keep',steps:{mock:{enabled:false,prompt:null,skills:[]},scenario:{enabled:true,prompt:'mine.md',skills:['mine/SKILL.md']}}};
+ await write(file,config);await store.save(await store.load(cwd,true,'global'),{scenario:false});
+ config.steps.scenario.enabled=false;
  assert.deepEqual(JSON.parse(await fs.readFile(file,'utf8')),config);
 });
 test('resolves inherited paths at their declaring file and never reads untrusted project config',async t=>{
@@ -76,7 +76,7 @@ test('skips disabled missing resources and deduplicates canonical prompt and ski
  const prompt=path.join(agent,'one.md'),skill=path.join(agent,'one/SKILL.md');
  await fs.writeFile(prompt,'same prompt');await fs.mkdir(path.dirname(skill));await fs.writeFile(skill,'---\nname: one\ndescription: test\n---\nbody');
  await fs.symlink(prompt,path.join(agent,'alias.md'));
- await write(path.join(agent,'workflow.json'),{steps:{mock:{prompt:'one.md',skills:['one/SKILL.md']},plan:{prompt:'alias.md',skills:['one/SKILL.md']},design:{enabled:false},scenario:{enabled:false},commit:{enabled:false}}});
+ await write(path.join(agent,'workflow.json'),{steps:{mock:{prompt:'one.md',skills:['one/SKILL.md']},scenario:{prompt:'alias.md',skills:['one/SKILL.md']},commit:{enabled:false},preview:{enabled:false}}});
  const resources=await store.resources((await store.load(cwd,true)).resolved);
  assert.deepEqual(plain(resources.skillPaths),[skill]);assert.equal(resources.prompt,'## mock\nsame prompt');
  await fs.rm(skill);await assert.rejects(store.resources((await store.load(cwd,true)).resolved),/SKILL.md/);
@@ -94,8 +94,8 @@ test('rejects edited-field conflicts but merges unrelated concurrent edits',asyn
  const {store,cwd,write}=await fixture(t);const file=path.join(cwd,'.pi/workflow.json');const s=await store.load(cwd,true);
  await write(file,{steps:{mock:{enabled:false}}});
  await assert.rejects(store.save(s,{mock:false}),/changed/);
- await store.save(s,{plan:false});
- assert.deepEqual(JSON.parse(await fs.readFile(file,'utf8')).steps,{mock:{enabled:false},plan:{enabled:false}});
+ await store.save(s,{scenario:false});
+ assert.deepEqual(JSON.parse(await fs.readFile(file,'utf8')).steps,{mock:{enabled:false},scenario:{enabled:false}});
 });
 test('manual edits during the atomic write are detected and owned temporary files/locks are released',async t=>{
  const {cwd,agent,write}=await fixture(t);const file=path.join(cwd,'.pi/workflow.json');

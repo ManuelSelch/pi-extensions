@@ -2,16 +2,22 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load, plain } = require('../support/load.cjs');
 const { steps, validateConfig, validateDefaults, resolveSteps, composePrompts, WorkflowDraft, parseCommand } = load('domain/config.ts');
-const defaults = Object.fromEntries(['mock','plan','design','scenario','commit'].map(s => [s, { enabled:true, prompt:s+'.md', skills:[s] }]));
+const defaults = Object.fromEntries(['mock','scenario','commit','preview'].map(s => [s, { enabled:true, prompt:s+'.md', skills:[s] }]));
+
+test('built-in steps omit unused gates and keep preview last after custom steps', () => {
+  assert.deepEqual(plain(steps), ['mock','scenario','commit','preview']);
+  const resolved = resolveSteps(defaults, {steps:{kaneo:{enabled:true}}});
+  assert.deepEqual(Object.keys(resolved), ['mock','scenario','commit','kaneo','preview']);
+});
 
 test('inherits fields independently, retaining false, null, empty lists and provenance', () => {
-  const result = resolveSteps(defaults, { steps:{mock:{enabled:false, prompt:'global.md'}} }, { steps:{mock:{skills:[]},design:{prompt:null}} }, 'global.json', 'project.json');
+  const result = resolveSteps(defaults, { steps:{mock:{enabled:false, prompt:'global.md'}} }, { steps:{mock:{skills:[]},scenario:{prompt:null}} }, 'global.json', 'project.json');
   assert.equal(result.mock.enabled, false);
   assert.equal(result.mock.prompt, 'global.md');
   assert.deepEqual(plain(result.mock.skills), []);
   assert.equal(result.mock.sources.enabled, 'global.json');
   assert.equal(result.mock.sources.skills, 'project.json');
-  assert.equal(result.design.prompt, null);
+  assert.equal(result.scenario.prompt, null);
   assert.ok(steps.every(s => resolveSteps(defaults)[s].enabled));
 });
 test('validates the unversioned current shape without mutating unknown fields', () => {
@@ -36,7 +42,7 @@ test('composes prompts in configured order', () => {
   assert.equal(composePrompts({commit:'commit',mock:'mock'}), '## commit\ncommit\n\n## mock\nmock');
 });
 test('draft patches only changed enablement and cancels toggle round trips', () => {
-  const draft = new WorkflowDraft({steps:{mock:{enabled:false}}}, {mock:false,plan:true,design:true,scenario:true,commit:true}, {mock:true,plan:true,design:true,scenario:true,commit:true});
+  const draft = new WorkflowDraft({steps:{mock:{enabled:false}}}, {mock:false,scenario:true,commit:true,preview:true}, {mock:true,scenario:true,commit:true,preview:true});
   draft.toggle('mock');
   assert.deepEqual(plain(draft.patch()), {mock:true});
   draft.toggle('mock');

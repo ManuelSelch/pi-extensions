@@ -1,5 +1,15 @@
 const {test}=require('node:test');
 const {createWorkflowDriver}=require('./support/workflow-driver.cjs');
+test('preview is enabled last and guides a live implementation handover',async t=>{
+ const app=await createWorkflowDriver(t);
+ await app.defineCustomStep('custom-review','CUSTOM REVIEW instructions');
+ await app.choose(['custom-review','Save']);
+ await app.run();
+ app.thenWorkflowOrder(['mock','scenario','commit','custom-review','preview']);
+ for(const phrase of ['preview_start','at the end of the task','implemented application','leave the managed preview running','report the blocker','does not authorize browser automation'])app.thenPromptContains(phrase);
+ app.thenPromptExcludes('## plan');
+ app.thenPromptExcludes('## design');
+});
 test('a configured custom workflow step can be enabled without changing extension code',async t=>{
  const app=await createWorkflowDriver(t);
  await app.defineCustomStep('custom-review','CUSTOM REVIEW instructions');
@@ -50,14 +60,14 @@ test('disabled Kaneo workflow does not inject task management guidance',async t=
  app.thenKaneoGuidanceAbsent();
 });
 test('multiple popup toggles save a minimal patch; other sections survive',async t=>{
- const app=await createWorkflowDriver(t);await app.discover();app.thenDiscoveredCount(3);
+ const app=await createWorkflowDriver(t);await app.discover();app.thenDiscoveredCount(1);
  await app.setGlobal({note:'global unchanged',steps:{mock:{enabled:true}}});
- await app.choose(['mock','commit','Save']);app.thenInitialChecks({mock:true,plan:true,design:true,scenario:true,commit:true});app.thenScopeLabel('project');
+ await app.choose(['mock','commit','Save']);app.thenInitialChecks({mock:true,scenario:true,commit:true,preview:true});app.thenScopeLabel('project');
  await app.thenProjectConfig({steps:{mock:{enabled:false},commit:{enabled:false}}});
  await app.thenGlobalConfig({note:'global unchanged',steps:{mock:{enabled:true}}});
- await app.run();app.thenPromptContains('plan instructions');app.thenOtherSectionPreserved();
+ await app.run();app.thenPromptContains('preview_start');app.thenOtherSectionPreserved();
  await app.status();app.thenNotificationContains('/reload');
- await app.discover();app.thenDiscoveredCount(2);
+ await app.discover();app.thenDiscoveredCount(0);
 });
 test('bare workflow rejects without opening or writing; project is the project selector',async t=>{
  const app=await createWorkflowDriver(t);
@@ -108,13 +118,13 @@ test('status retains resource errors',async t=>{
 });
 test('scenario gate remains independently enabled without plan or design',async t=>{
  const app=await createWorkflowDriver(t);
- await app.setProject({steps:{mock:{enabled:false},plan:{enabled:false},design:{enabled:false},commit:{enabled:false}}});
- await app.run();app.thenPromptContains('wait for explicit approval before implementing');app.thenPromptContains('independently of the plan and design');app.thenOtherSectionPreserved();
+ await app.setProject({steps:{mock:{enabled:false},commit:{enabled:false},preview:{enabled:false}}});
+ await app.run();app.thenPromptContains('wait for explicit approval before implementing');app.thenPromptContains('independently of other workflow steps');app.thenOtherSectionPreserved();
 });
 test('all-off removes only workflow; prompt edits refresh without reload',async t=>{
  const app=await createWorkflowDriver(t);await app.run();app.thenPromptContains('mock instructions');
  await app.editPrompt('mock','NEW');await app.run();app.thenPromptContains('NEW');
- await app.choose(['mock','plan','design','scenario','commit','Save']);await app.run();app.thenNoPrompt();app.thenOtherSectionPreserved();
+ await app.choose(['mock','scenario','commit','preview','Save']);await app.run();app.thenNoPrompt();app.thenOtherSectionPreserved();
  await app.discover();app.thenDiscoveredCount(0);
 });
 test('malformed project config is ignored when untrusted; project writes are refused',async t=>{
@@ -124,7 +134,7 @@ test('malformed project config is ignored when untrusted; project writes are ref
 });
 test('headless UI is refused; native discovery and injection still work',async t=>{
  const app=await createWorkflowDriver(t);app.setUI(false);await app.choose();app.thenNoDialog();app.thenNotificationContains('interactive');
- await app.discover();app.thenDiscoveredCount(3);await app.run();app.thenPromptContains('mock instructions');
+ await app.discover();app.thenDiscoveredCount(1);await app.run();app.thenPromptContains('mock instructions');
 });
 test('errors replace last-good workflow content and clear discovery contributions',async t=>{
  const app=await createWorkflowDriver(t);await app.run();await app.deletePrompt('mock');

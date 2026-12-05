@@ -9,8 +9,9 @@ async function createWorkflowDriver(t) {
  const agent=path.join(dir,'agent'),cwd=path.join(dir,'project');
  const write=async(file,value)=>{await fs.mkdir(path.dirname(file),{recursive:true});await fs.writeFile(file,typeof value==='string'?value:JSON.stringify(value));};
  await fs.mkdir(cwd,{recursive:true});
- for (const s of ['mock','plan','design','scenario','commit']) await write(path.join(agent,'workflow/prompts',s+'.md'),s==='scenario'?'Write scenarios and wait for explicit approval before implementing; applies independently of the plan and design steps.':s+' instructions');
- for (const s of ['mockup-first','roles/analyst','roles/design-writing']) await write(path.join(agent,'workflow/skills',s,'SKILL.md'),'---\nname: '+s.split('/').at(-1)+'\ndescription: Example\n---\nSECRET SKILL BODY');
+ for (const s of ['mock','scenario','commit','preview']) await write(path.join(agent,'workflow/prompts',s+'.md'),s==='scenario'?'Write scenarios and wait for explicit approval before implementing; applies independently of other workflow steps.':s+' instructions');
+ await write(path.join(agent,'workflow/prompts/preview.md'),await fs.readFile(path.join(__dirname,'../../../assets/prompts/preview.md'),'utf8'));
+ for (const s of ['mockup-first']) await write(path.join(agent,'workflow/skills',s,'SKILL.md'),'---\nname: '+s.split('/').at(-1)+'\ndescription: Example\n---\nSECRET SKILL BODY');
  const commands=new Map(),events=new Map(),notifications=[],dialogs=[];let choices=[],trusted=true,hasUI=true,lastEvent,discovered,branch=[],firstPrompt;
  const pi={registerCommand:(name,definition)=>commands.set(name,definition),on:(name,fn)=>events.set(name,fn),sendMessage:message=>branch.push({type:'custom_message',...message})};
  load('index.ts',{'@earendil-works/pi-coding-agent':{getAgentDir:()=>agent},'node:os':{...os,homedir:()=>dir}}).default(pi);
@@ -52,6 +53,7 @@ async function createWorkflowDriver(t) {
   async invoke(args=''){await commands.get('workflow').handler(args,ctx());},
   async status(){await commands.get('workflow').handler('status',ctx());},
   async preview(){await commands.get('workflow').handler('preview',ctx());},
+  thenWorkflowOrder(steps){assert.deepEqual([...lastEvent.systemPromptOptions.sections.workflow.matchAll(/^## ([a-z-]+)$/gm)].map(match=>match[1]),steps);},
   thenPromptContains(text){assert.ok(lastEvent.systemPromptOptions.sections.workflow.includes(text));},
   thenPromptExcludes(text){assert.ok(!(lastEvent.systemPromptOptions.sections.workflow ?? '').includes(text));},
   thenNoPrompt(){assert.equal(lastEvent.systemPromptOptions.sections.workflow,undefined);},
@@ -69,7 +71,7 @@ async function createWorkflowDriver(t) {
   thenCompactStatus(){
    const text=notifications.at(-1).text;
    assert.ok(text.startsWith('Workflow project: ~/project/.pi/workflow.json'));
-   for(const step of ['mock','plan','design','scenario','commit']){
+   for(const step of ['mock','scenario','commit','preview']){
     assert.ok(text.includes(step+': on\n'));
     assert.ok(text.includes('  prompt: ~/agent/workflow/prompts/'+step+'.md'));
    }

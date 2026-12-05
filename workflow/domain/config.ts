@@ -1,4 +1,4 @@
-export const steps = ["mock", "plan", "design", "scenario", "commit"] as const;
+export const steps = ["mock", "scenario", "commit", "preview"] as const;
 export type Step = string;
 export interface StepConfig {
 	enabled?: boolean;
@@ -47,7 +47,8 @@ export function validateDefaults(value: unknown, source: string): Defaults {
 }
 
 export function resolveSteps(defaults: Defaults, global: WorkflowConfig = {}, project: WorkflowConfig = {}, globalSource = "global", projectSource = "project", defaultSource = "default"): Resolved {
-	const names = [...new Set([...Object.keys(defaults), ...Object.keys(global.steps ?? {}), ...Object.keys(project.steps ?? {})])];
+	const configured = [...new Set([...Object.keys(defaults), ...Object.keys(global.steps ?? {}), ...Object.keys(project.steps ?? {})])];
+	const names = [...configured.filter(step => step !== "preview"), ...configured.filter(step => step === "preview")];
 	return Object.fromEntries(names.map(step => {
 		const base = Object.hasOwn(defaults, step) ? defaults[step] : { enabled: false, prompt: null, skills: [] };
 		const value = { ...base, sources: { enabled: defaultSource, prompt: defaultSource, skills: defaultSource } };

@@ -4,4 +4,4 @@ For feature work that changes user-visible or externally observable behavior, wr
 
 If the user rejects or requests changes, revise the scenarios and ask again. After approval, implement against the approved outcomes. If implementation reveals that an approved outcome, assertion, or scenario scope must materially change, stop and get renewed approval before proceeding with that change. Preserve approved scenarios as durable behavioral examples.
 
-This gate applies independently of the plan and design workflow steps. It is guidance in the prompt, not a technical tool or execution barrier. For investigation, explanation, or work that does not implement a feature, do not invent a scenario approval requirement; honor explicit user direction to skip or narrow the gate.
+This gate applies independently of other workflow steps. It is guidance in the prompt, not a technical tool or execution barrier. For investigation, explanation, or work that does not implement a feature, do not invent a scenario approval requirement; honor explicit user direction to skip or narrow the gate.
