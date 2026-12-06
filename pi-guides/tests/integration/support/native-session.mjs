@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+const [sdkPath,agentDir,cwd,extensionPath]=process.argv.slice(2);
+const sdk=await import(pathToFileURL(sdkPath).href);
+process.env.ANTHROPIC_API_KEY='test-key';
+const settingsManager=sdk.SettingsManager.inMemory({}, {projectTrusted:true});
+const loader=new sdk.DefaultResourceLoader({cwd,agentDir,settingsManager,noExtensions:true,noSkills:true,noPromptTemplates:true,
+ additionalExtensionPaths:[extensionPath]});
+await loader.reload();
+assert.deepEqual(loader.getExtensions().errors,[]);
+const {session}=await sdk.createAgentSession({cwd,agentDir,settingsManager,resourceLoader:loader,tools:['read'],sessionManager:sdk.SessionManager.inMemory(cwd)});
+const notifications=[],errors=[],dialogs=[];
+let selections=['[x] mock','Save'];
+const ui={notify:(text)=>notifications.push(text),select:async(title,options)=>{dialogs.push({title,options});const v=selections.shift();assert.ok(options.includes(v));return v;}};
+try {
+ await session.bindExtensions({uiContext:ui,mode:'rpc',onError:error=>errors.push(error)});
+ assert.equal(loader.getSkills().skills.length,1);
+ assert.ok(session.systemPrompt.includes('native-fixture'));
+ assert.ok(!session.systemPrompt.includes('PRIVATE SKILL BODY'));
+ const promptOptions={cwd,sections:{other:'PRESERVED'}};
+ const before=()=>session.extensionRunner.emitBeforeAgentStart.length===3
+  ?session.extensionRunner.emitBeforeAgentStart('test',undefined,promptOptions)
+  :session.extensionRunner.emitBeforeAgentStart({prompt:'test'},promptOptions);
+ const first=await before();
+ assert.equal(first.systemPromptOptions.sections.guides,'## mock\nNATIVE MOCK');
+ assert.equal(first.systemPromptOptions.sections.other,'PRESERVED');
+ assert.equal((await before()).systemPromptOptions.sections.guides,first.systemPromptOptions.sections.guides);
+ const requestContexts=[];
+ const streamPath=path.resolve(path.dirname(sdkPath),'../../pi-ai/dist/utils/event-stream.js');
+ const {createAssistantMessageEventStream}=await import(pathToFileURL(streamPath).href);
+ assert.ok('streamFunction' in session.agent);
+   session.agent.state.model={id:'test',name:'test',api:'anthropic-messages',provider:'anthropic',baseUrl:'https://example.test',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:100000,maxTokens:1024};
+   session.agent.streamFunction=(model,context)=>{
+    requestContexts.push(structuredClone(context));
+    const stream=createAssistantMessageEventStream();
+    const message={role:'assistant',content:[{type:'text',text:'ok'}],api:model.api,provider:model.provider,model:model.id,usage:{input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}},stopReason:'stop',timestamp:Date.now()};
+    stream.push({type:'done',reason:'stop',message});stream.end(message);return stream;
+   };
+   await session.prompt('first request');
+ await session.prompt('/guides session');
+ const transition=session.sessionManager.getBranch().find(entry=>entry.type==='custom_message' && entry.customType==='guides-session');
+ assert.ok(transition);
+ assert.equal(transition.display,false);
+ assert.match(transition.content,/Guide mock is now disabled/);
+ assert.equal((await before()).systemPromptOptions.sections.guides,first.systemPromptOptions.sections.guides);
+ await session.prompt('second request');
+ assert.equal(requestContexts.length,2);
+ assert.deepEqual(requestContexts[1].messages.slice(0,requestContexts[0].messages.length),requestContexts[0].messages);
+ selections=['[ ] mock','Save'];
+ await session.prompt('/guides session');
+ assert.match(session.sessionManager.getBranch().filter(entry=>entry.type==='custom_message' && entry.customType==='guides-session').at(-1).content,/NATIVE MOCK/);
+ selections=['[x] mock','Save'];
+ dialogs.length=0;
+ await session.prompt('/guides project');
+ assert.equal(dialogs.length,2);
+ assert.ok(dialogs[0].title.includes('project'));
+ assert.ok(dialogs[0].options.includes('[x] mock'));
+ assert.ok(dialogs[1].options.includes('[ ] mock'));
+ assert.equal(JSON.parse(await fs.readFile(path.join(cwd,'.pi/guides.json'),'utf8')).steps.mock.enabled,false);
+ await session.prompt('third request');
+ assert.equal(requestContexts.length,3);
+ assert.deepEqual(requestContexts[2].messages.slice(0,requestContexts[1].messages.length),requestContexts[1].messages);
+ await session.reload();
+ assert.equal(loader.getSkills().skills.length,0);
+ const after=await before();
+ assert.equal(after.systemPromptOptions.sections.guides,undefined);
+ assert.equal(after.systemPromptOptions.sections.other,'PRESERVED');
+ await fs.writeFile(path.join(agentDir,'guides/skills/mockup-first/SKILL.md'),'---\nname: native-fixture\n---\nMISSING DESCRIPTION');
+ await fs.writeFile(path.join(cwd,'.pi/guides.json'),JSON.stringify({steps:{mock:{enabled:true}}}));
+ await session.reload();
+ assert.equal(loader.getSkills().skills.length,0);
+ assert.ok(loader.getSkills().diagnostics.length>0,'Malformed native skills must retain Pi diagnostics');
+ assert.deepEqual(errors,[]);
+ console.log(JSON.stringify({version:sdk.VERSION,skillsRemoved:true,lazy:true,popup:true,promptSections:true}));
+} finally {session.dispose();}

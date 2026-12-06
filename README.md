@@ -30,7 +30,7 @@ The [Claude Code marketplace](.claude-plugin/marketplace.json) lists compatible 
 | [readonly-mode/index.ts](readonly-mode/index.ts) | `/readonly` — block write/edit tools and destructive bash. |
 | [todo/index.ts](todo/index.ts) | `todo`, `/todos` — session task tracking. |
 | [learning-plan/index.ts](learning-plan/index.ts) | `learning_plan`, `/learning-plan` — session learning milestones and assessment evidence. See [usage](docs/learning-plan/README.md). |
-| [workflow/index.ts](workflow/index.ts) | `/workflow local`, `/workflow global` — select built-in and custom workflow prompts and native skills. See [usage](docs/workflow/README.md). |
+| [pi-guides/index.ts](pi-guides/index.ts) | `/guides project`, `/guides global` — select built-in and custom guides and native skills. See [usage](docs/guides/README.md). |
 
 ## Disabled extensions
 

@@ -79,8 +79,8 @@ suites:
     cwd: .
     timeoutSeconds: 120
     auto: after-agent
-  workflow:
-    command: [npm, test, --, workflow]
+  pi-guides:
+    command: [npm, test, --, pi-guides]
     cwd: .
     timeoutSeconds: 120
     auto: after-agent

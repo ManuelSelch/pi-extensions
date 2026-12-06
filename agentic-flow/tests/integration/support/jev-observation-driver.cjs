@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { load } = require('../../../../workflow/tests/support/load.cjs');
+const { load } = require('../../../../pi-guides/tests/support/load.cjs');
 
 async function createJevObservationDriver(_testContext) {
  const handlers = {}, commands = {}, notifications = [];
