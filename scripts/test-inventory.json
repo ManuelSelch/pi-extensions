@@ -66,5 +66,7 @@
   "integration/handoff.test.cjs",
   "pr-babysit.test.cjs",
   "integration/git.test.cjs",
-  "claude-limits.test.cjs"
+  "claude-limits.test.cjs",
+  "App/lifecycle.test.cjs",
+  "App/context-badge-lifecycle.test.cjs"
 ]

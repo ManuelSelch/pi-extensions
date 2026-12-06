@@ -68,7 +68,7 @@ export function resetCountdown(date: Date, now: Date = new Date()): string {
  * shows the remaining share of each window. Colour is an accent: the
  * percentage carries the meaning in any host.
  */
-export function renderUsage(headers: Record<string, string>, theme: Theme, now: Date = new Date()): string | undefined {
+export function renderUsage(headers: Record<string, string>, theme: Pick<Theme, "fg">, now: Date = new Date()): string | undefined {
 	const parts = WINDOWS.flatMap(({ key, label }) => {
 		const raw = headers[`${PREFIX}${key}-utilization`];
 		if (raw === undefined) return [];
@@ -108,8 +108,9 @@ export default function claudeLimitsExtension(pi: ExtensionAPI): void {
 	let saved = load();
 
 	const render = (ctx: ExtensionContext) => {
-		const theme = (ctx.ui as { theme?: Theme }).theme;
-		if (!theme?.fg) return;
+		if (!ctx.hasUI) return;
+		// RPC hosts can show status text without an initialized terminal theme.
+		const theme = ctx.mode === "tui" ? ctx.ui.theme : { fg: (_color: ThemeColor, text: string) => text };
 		const text = isClaudeModel(ctx.model) ? renderUsage(saved?.headers ?? {}, theme) : undefined;
 		ctx.ui.setStatus(STATUS_KEY, text);
 	};
@@ -117,15 +118,17 @@ export default function claudeLimitsExtension(pi: ExtensionAPI): void {
 	// The countdowns move on without a new event, so repaint once a minute.
 	let timer: ReturnType<typeof setInterval> | undefined;
 	pi.on("session_start", (_event, ctx) => {
-		render(ctx);
 		clearInterval(timer);
+		timer = undefined;
+		if (!ctx.hasUI) return;
+		render(ctx);
 		timer = setInterval(() => render(ctx), 60_000);
 		timer.unref?.();
 	});
 	pi.on("session_shutdown", (_event, ctx) => {
 		clearInterval(timer);
 		timer = undefined;
-		ctx.ui.setStatus(STATUS_KEY, undefined);
+		if (ctx.hasUI) ctx.ui.setStatus(STATUS_KEY, undefined);
 	});
 	// Pi has already applied the new model when this fires.
 	pi.on("model_select", (_event, ctx) => render(ctx));

@@ -42,8 +42,8 @@ function labelFor(usage: ContextUsage | undefined): { text: string; percent: num
  * says how full the window is, in either host.
  */
 function paint(ctx: ExtensionContext, text: string, percent: number): string {
-  const theme = (ctx.ui as { theme?: { fg?(color: string, text: string): string } }).theme;
-  if (!theme?.fg) return text;
+  if (ctx.mode !== "tui") return text;
+  const theme = ctx.ui.theme;
   if (percent >= CRITICAL_PERCENT) return theme.fg("error", text);
   if (percent >= WARN_PERCENT) return theme.fg("warning", text);
   return text;
@@ -57,6 +57,7 @@ export default function contextBadge(pi: ExtensionAPI): void {
    * label rather than adding a second one.
    */
   const update = (_event: unknown, ctx: ExtensionContext) => {
+    if (!ctx.hasUI) return;
     const key = statusKey(ctx.sessionManager.getSessionId());
     const label = labelFor(ctx.getContextUsage());
     ctx.ui.setStatus(key, label ? paint(ctx, label.text, label.percent) : undefined);
@@ -75,6 +76,7 @@ export default function contextBadge(pi: ExtensionAPI): void {
 
   // A closed session leaves no label behind in a host that outlives it.
   pi.on("session_shutdown", (_event, ctx) => {
+    if (!ctx.hasUI) return;
     ctx.ui.setStatus(statusKey(ctx.sessionManager.getSessionId()), undefined);
   });
 }

@@ -32,6 +32,8 @@ The [Claude Code marketplace](.claude-plugin/marketplace.json) lists compatible 
 | [learning-plan/index.ts](learning-plan/index.ts) | `learning_plan`, `/learning-plan` — session learning milestones and assessment evidence. See [usage](docs/learning-plan/README.md). |
 | [pi-guides/index.ts](pi-guides/index.ts) | `/guides project`, `/guides global` — select built-in and custom guides and native skills. See [usage](docs/guides/README.md). |
 
+- Claude and context status labels skip rendering in headless child sessions; Claude usage headers are still cached. RPC hosts receive plain text without a terminal theme.
+
 ## Disabled extensions
 
 The following modules now have normal folder entry points but remain disabled by
