@@ -1,4 +1,3 @@
-export const steps = ["mock", "scenario", "commit", "preview"] as const;
 export type Step = string;
 export interface StepConfig {
 	enabled?: boolean;
@@ -11,7 +10,6 @@ export interface GuidesConfig {
 	[key: string]: unknown;
 }
 export interface StepValues { enabled: boolean; prompt: string | null; skills: string[] }
-export type Defaults = Record<Step, StepValues>;
 export type Resolved = Record<Step, StepValues & { sources: Record<keyof StepValues, string> }>;
 export type Enabled = Record<Step, boolean>;
 /** null means remove the local enabled field, not disable it. */
@@ -34,24 +32,10 @@ export function validateConfig(value: unknown, source: string): GuidesConfig {
 	return value as GuidesConfig;
 }
 
-export function validateDefaults(value: unknown, source: string): Defaults {
-	const config = validateConfig(value, source);
-	if (!config.steps || !steps.every(step => config.steps?.[step])) throw new Error(`${source}: defaults require all built-in steps`);
-	return Object.fromEntries(Object.keys(config.steps).map(step => {
-		const entry = config.steps?.[step];
-		if (entry?.enabled === undefined || entry.prompt === undefined || entry.skills === undefined) {
-			throw new Error(`${source}: defaults require enabled, prompt and skills for ${step}`);
-		}
-		return [step, { enabled: entry.enabled, prompt: entry.prompt, skills: [...entry.skills] }];
-	})) as Defaults;
-}
-
-export function resolveSteps(defaults: Defaults, global: GuidesConfig = {}, project: GuidesConfig = {}, globalSource = "global", projectSource = "project", defaultSource = "default"): Resolved {
-	const configured = [...new Set([...Object.keys(defaults), ...Object.keys(global.steps ?? {}), ...Object.keys(project.steps ?? {})])];
-	const names = [...configured.filter(step => step !== "preview"), ...configured.filter(step => step === "preview")];
+export function resolveSteps(global: GuidesConfig = {}, project: GuidesConfig = {}, globalSource = "global", projectSource = "project"): Resolved {
+	const names = [...new Set([...Object.keys(global.steps ?? {}), ...Object.keys(project.steps ?? {})])];
 	return Object.fromEntries(names.map(step => {
-		const base = Object.hasOwn(defaults, step) ? defaults[step] : { enabled: false, prompt: null, skills: [] };
-		const value = { ...base, sources: { enabled: defaultSource, prompt: defaultSource, skills: defaultSource } };
+		const value = { enabled: false, prompt: null, skills: [], sources: { enabled: "default", prompt: "default", skills: "default" } } as Resolved[string];
 		for (const [config, source] of [[global, globalSource], [project, projectSource]] as const) {
 			const entry = config.steps?.[step];
 			if (!entry) continue;
@@ -64,7 +48,14 @@ export function resolveSteps(defaults: Defaults, global: GuidesConfig = {}, proj
 }
 
 export function composePrompts(prompts: Partial<Record<Step, string>>): string {
-	return Object.keys(prompts).filter(s => prompts[s]?.trim()).map(s => `## ${s}\n${prompts[s]!.trim()}`).join("\n\n");
+	return Object.keys(prompts).map(s => `<guide id="${s}">\n## ${s}\n${prompts[s]?.trim() ?? ""}\n</guide>`).join("\n\n");
+}
+export function effectiveSteps(resolved: Resolved, overrides: Enabled = {}): Resolved {
+	return Object.fromEntries(Object.entries(resolved).map(([name, value]) => [name,
+		typeof overrides[name] === "boolean"
+			? { ...value, enabled: overrides[name], sources: { ...value.sources, enabled: "session" } }
+			: value,
+	]));
 }
 export const enablement = (resolved: Resolved): Enabled => Object.fromEntries(Object.keys(resolved).map(s => [s, resolved[s].enabled])) as Enabled;
 

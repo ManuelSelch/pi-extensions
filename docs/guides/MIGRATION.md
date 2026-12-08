@@ -4,7 +4,7 @@ This changes files outside the extensions repository and needs explicit user app
 
 ## Proposed changes
 1. Back up the source skill directories, developer skill, global guides files if present, and guides-related memory preferences under `<agent-dir>/backups/guides-<timestamp>/`. Record each original location and keep a restore manifest. Refuse to overwrite an existing destination.
-2. Install editable copies of the four repository [prompt templates](../../pi-guides/assets/prompts/) under `<agent-dir>/guides/prompts/`. Create a global `guides.json` from [guides.default.json](../../pi-guides/guides.default.json), with explicit enabled states and prompt/skill paths, without a version field. Fill omitted fields only when migrating an existing global configuration.
+2. Install editable copies of the four repository [prompt templates](../../guide-content/prompts/) under `<agent-dir>/guides/prompts/`. Create a global `guides.json` from [guides.example.json](../../guide-content/guides.example.json), with explicit enabled states and prompt/skill paths, without a version field. Fill omitted fields only when migrating an existing global configuration.
 3. Move whole skill directories out of automatic scanning:
    - `skills/mockup-first/` → `guides/skills/mockup-first/`
    - `skills/roles/analyst/` → `guides/skills/roles/analyst/`
@@ -28,6 +28,13 @@ Applied with explicit confirmation. The backup and restore manifest are at `<age
 Native Pi 1.4.0 checks using isolated copies of the installed personal assets passed for default all-on, all-off, and each step alone. Managed skill metadata loaded without diagnostics and moved skill references resolve. These are structural/discovery checks, not a guarantee of model obedience. The current conversation still retains old instructions; use a fresh session.
 
 A separately approved defaults migration replaced TypeScript mappings with shipped `pi-guides/guides.default.json` and expanded the existing global JSON without changing its selections. Its pre-expansion backup is `<agent-dir>/backups/workflow-json-defaults-20261026-081536/workflow.json`. Prompt/skill files were not moved or changed by this follow-up.
+
+## Generic-loader follow-up
+
+- Starter templates now live under [guide-content](../../guide-content/README.md) and are never runtime defaults. Existing installations must declare their own guide names, enabled states and mappings explicitly.
+- The inspected local global configuration already contains explicit mappings; this repository change does not modify personal configuration, prompts, skills or memory.
+- Session changes now use explicitly delegated named guide blocks and state updates. Reload/start a fresh session to adopt the protocol cleanly; this changes the initial prompt once, while later session toggles remain append-only.
+- No backward-compatibility reads of the old shipped default file or aliases are provided.
 
 ## Restore
 After stopping edits/sessions, restore original directories and developer/memory content from the manifest, remove only migration-created guides files, and reload/start a fresh session. Do not delete unrelated files added after migration.

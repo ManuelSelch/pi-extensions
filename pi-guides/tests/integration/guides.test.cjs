@@ -1,15 +1,28 @@
 const {test}=require('node:test');
 const {createGuidesDriver}=require('./support/guides-driver.cjs');
-test('preview is enabled last and guides a live implementation handover',async t=>{
+test('configured guide order is preserved and preview guides a live implementation handover',async t=>{
  const app=await createGuidesDriver(t);
  await app.defineCustomStep('custom-review','CUSTOM REVIEW instructions');
  await app.choose(['custom-review','Save']);
  await app.run();
- app.thenGuidesOrder(['mock','scenario','commit','custom-review','preview']);
+ app.thenGuidesOrder(['mock','scenario','commit','preview','custom-review']);
  for(const phrase of ['preview_start','at the end of the task','implemented application','leave the managed preview running','report the blocker','does not authorize browser automation'])app.thenPromptContains(phrase);
  app.thenPromptExcludes('## plan');
  app.thenPromptExcludes('## design');
 });
+test('an unconfigured installation has no built-in guides or resource dependencies',async t=>{
+ const app=await createGuidesDriver(t);
+ await app.removeGlobalConfig();
+ await app.run();
+ app.shouldHaveNoGuideBlocks();
+ app.shouldDelegateGuideState();
+ await app.discover();
+ app.thenDiscoveredCount(0);
+ await app.choose(['Save']);
+ app.thenNotificationEquals('No guides changes.');
+ await app.thenNoProjectConfig();
+});
+
 test('a configured custom guide can be enabled without changing extension code',async t=>{
  const app=await createGuidesDriver(t);
  await app.defineCustomStep('custom-review','CUSTOM REVIEW instructions');
@@ -61,10 +74,10 @@ test('disabled Kaneo guide does not inject task management guidance',async t=>{
 });
 test('multiple popup toggles save a minimal patch; other sections survive',async t=>{
  const app=await createGuidesDriver(t);await app.discover();app.thenDiscoveredCount(1);
- await app.setGlobal({note:'global unchanged',steps:{mock:{enabled:true}}});
+ await app.setGlobalOverrides({note:'global unchanged',steps:{mock:{enabled:true}}});
  await app.choose(['mock','commit','Save']);app.thenInitialChecks({mock:true,scenario:true,commit:true,preview:true});app.thenScopeLabel('project');
  await app.thenProjectConfig({steps:{mock:{enabled:false},commit:{enabled:false}}});
- await app.thenGlobalConfig({note:'global unchanged',steps:{mock:{enabled:true}}});
+ await app.thenGlobalOverrides({note:'global unchanged',steps:{mock:{enabled:true}}});
  await app.run();app.thenPromptContains('preview_start');app.thenOtherSectionPreserved();
  await app.status();app.thenNotificationContains('/reload');
  await app.discover();app.thenDiscoveredCount(0);
@@ -73,10 +86,10 @@ test('bare guides rejects without opening or writing; project is the project sel
  const app=await createGuidesDriver(t);
  await app.invoke('');app.thenNoDialog();app.thenNotificationContains('Usage: /guides [project|global|session|status|preview]');
  await app.thenNoProjectConfig();
- await app.setGlobal({note:'keep'});
+ await app.setGlobalOverrides({note:'keep'});
  await app.choose(['mock','Save'],'project');
  await app.thenProjectConfig({steps:{mock:{enabled:false}}});
- await app.thenGlobalConfig({note:'keep'});
+ await app.thenGlobalOverrides({note:'keep'});
 });
 test('Escape, Cancel and unchanged Save create no config',async t=>{
  for(const end of [undefined,'Cancel','Save']){const app=await createGuidesDriver(t);await app.choose(end==='Save'?['Save']:['mock',end]);await app.thenNoProjectConfig();}
@@ -84,7 +97,7 @@ test('Escape, Cancel and unchanged Save create no config',async t=>{
 test('global popup ignores project overrides; restoration only removes enablement',async t=>{
  const app=await createGuidesDriver(t);await app.setProject({steps:{mock:{enabled:false,prompt:null,skills:[]}}});
  await app.choose(['commit','Save'],'global');app.thenInitialChecks({mock:true});app.thenScopeLabel('global');
- await app.thenGlobalConfig({steps:{commit:{enabled:false}}});
+ await app.thenGlobalOverrides({steps:{commit:{enabled:false}}});
  await app.choose(['Restore','Save']);
  await app.thenProjectConfig({steps:{mock:{prompt:null,skills:[]}}});
 });
@@ -121,7 +134,7 @@ test('scenario gate remains independently enabled without plan or design',async 
  await app.setProject({steps:{mock:{enabled:false},commit:{enabled:false},preview:{enabled:false}}});
  await app.run();app.thenPromptContains('wait for explicit approval before implementing');app.thenPromptContains('independently of other guides');app.thenOtherSectionPreserved();
 });
-test('all-off removes only guides; prompt edits refresh without reload',async t=>{
+test('all-off keeps the delegation protocol; prompt edits refresh without reload',async t=>{
  const app=await createGuidesDriver(t);await app.run();app.thenPromptContains('mock instructions');
  await app.editPrompt('mock','NEW');await app.run();app.thenPromptContains('NEW');
  await app.choose(['mock','scenario','commit','preview','Save']);await app.run();app.thenNoPrompt();app.thenOtherSectionPreserved();
@@ -130,7 +143,7 @@ test('all-off removes only guides; prompt edits refresh without reload',async t=
 test('malformed project config is ignored when untrusted; project writes are refused',async t=>{
  const app=await createGuidesDriver(t);await app.setProject('{broken');app.setTrusted(false);
  await app.run();app.thenPromptContains('mock instructions');await app.choose();app.thenNoDialog();app.thenNotificationContains('trust');
- await app.choose(['mock','Save'],'global');await app.thenGlobalConfig({steps:{mock:{enabled:false}}});
+ await app.choose(['mock','Save'],'global');await app.thenGlobalOverrides({steps:{mock:{enabled:false}}});
 });
 test('headless UI is refused; native discovery and injection still work',async t=>{
  const app=await createGuidesDriver(t);app.setUI(false);await app.choose();app.thenNoDialog();app.thenNotificationContains('interactive');

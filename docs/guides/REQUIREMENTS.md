@@ -1,5 +1,8 @@
 # Guides Extension — Requirements
 
+- Historical implementation contract, retained for review/history. The subsequently approved generic-loader and append-only activation design supersedes built-in names/defaults/order, mandatory template loading and the original exclusion of session overrides below.
+- Current behavior and verification: [README](README.md) and [architecture](architecture.md). Starter content is optional; session state updates are delegated without rewriting the system contribution.
+
 - Current defaults: `mock`, `scenario`, `commit`, then `preview` (after custom steps). Plan and Design were removed at the user's request; the original planning requirements below describe the initial implementation.
 - Preview guides starting the implemented visual feature's managed preview at task end and sharing its link; it does not automate browser review.
 

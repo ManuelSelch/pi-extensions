@@ -1,4 +1,4 @@
-import { enablement, GuidesDraft } from "../domain/config.ts";
+import { effectiveSteps, enablement, GuidesDraft } from "../domain/config.ts";
 import type { Enabled, Resolved } from "../domain/config.ts";
 import type { Snapshot, GuidesStore } from "../infra/store.ts";
 import { displayPath } from "./display-path.ts";
@@ -22,8 +22,8 @@ export class GuidesController {
   this.discovered = resources.skillPaths;
   return [...this.discovered];
  }
- async prompt(cwd: string, trusted: boolean): Promise<string> {
-  return (await this.store.resources((await this.store.load(cwd, trusted)).resolved)).prompt;
+ async prompt(cwd: string, trusted: boolean, overrides: Enabled = {}): Promise<string> {
+  return (await this.store.resources(effectiveSteps((await this.store.load(cwd, trusted)).resolved, overrides))).prompt;
  }
  async open(cwd: string, trusted: boolean, scope: "project" | "global"): Promise<Editing> {
   const snapshot = await this.store.load(cwd, trusted, scope, true);
@@ -32,8 +32,8 @@ export class GuidesController {
  async openSession(cwd: string, trusted: boolean, overrides: Enabled): Promise<Editing> {
   const snapshot = await this.store.load(cwd, trusted);
   const base = enablement(snapshot.resolved);
-  const config = { steps: Object.fromEntries(Object.entries(overrides).map(([name, enabled]) => [name, { enabled }])) };
-  const current = { ...base, ...overrides };
+  const current = enablement(effectiveSteps(snapshot.resolved, overrides));
+  const config = { steps: Object.fromEntries(Object.keys(current).filter(name => typeof overrides[name] === "boolean").map(name => [name, { enabled: overrides[name] }])) };
   return { snapshot: { ...snapshot, scope: "session" }, draft: new GuidesDraft(config, current, base) };
  }
  async sessionInstructions(resolved: Resolved, step: string): Promise<string> {
@@ -44,11 +44,12 @@ export class GuidesController {
   const changed = await this.store.save(editing.snapshot as Snapshot, editing.draft.patch());
   return changed ? `Saved: ${displayPath(editing.snapshot.file)}` : "No guides changes.";
  }
- async status(cwd: string, trusted: boolean): Promise<string> {
+ async status(cwd: string, trusted: boolean, overrides: Enabled = {}): Promise<string> {
   const snapshot = await this.store.load(cwd, trusted);
+  const resolved = effectiveSteps(snapshot.resolved, overrides);
   const lines = [`Guides project: ${displayPath(snapshot.file)}${trusted ? "" : " (untrusted; ignored)"}`];
-  for (const step of Object.keys(snapshot.resolved)) {
-   const value = snapshot.resolved[step];
+  for (const step of Object.keys(resolved)) {
+   const value = resolved[step];
    lines.push(`${step}: ${value.enabled ? "on" : "off"}`,
     `  prompt: ${value.prompt === null ? "none" : displayPath(value.prompt)}`,
     `  skills: ${value.skills.map(displayPath).join(", ") || "none"}`);

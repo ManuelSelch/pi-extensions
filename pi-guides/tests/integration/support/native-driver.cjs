@@ -14,7 +14,7 @@ async function createNativeDriver(t) {
  await fs.mkdir(cwd);
  await fs.writeFile(path.join(agent,'guides/skills/mockup-first/SKILL.md'),'---\nname: native-fixture\ndescription: Native guides skill\n---\nPRIVATE SKILL BODY');
  await fs.writeFile(path.join(agent,'guides/prompts/mock.md'),'NATIVE MOCK');
- await fs.writeFile(path.join(agent,'guides.json'),JSON.stringify({steps:{scenario:{enabled:false},commit:{enabled:false},preview:{enabled:false}}}));
+ await fs.writeFile(path.join(agent,'guides.json'),JSON.stringify({steps:{mock:{enabled:true,prompt:'guides/prompts/mock.md',skills:['guides/skills/mockup-first/SKILL.md']}}}));
  let result;
  return {
   async runNativeSession(sdkPath){

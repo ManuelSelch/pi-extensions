@@ -1,8 +1,7 @@
 import { mkdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { basename, dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { composePrompts, resolveSteps, validateConfig, validateDefaults } from "../domain/config.ts";
+import { composePrompts, resolveSteps, validateConfig } from "../domain/config.ts";
 import type { Patch, Resolved, Step, GuidesConfig } from "../domain/config.ts";
 
 export interface Snapshot {
@@ -17,10 +16,10 @@ export interface Resources { prompt: string; skillPaths: string[] }
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT";
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-async function readConfig(file: string, required = false): Promise<{ config: GuidesConfig; text: string | undefined }> {
+async function readConfig(file: string): Promise<{ config: GuidesConfig; text: string | undefined }> {
 	let text: string;
 	try { text = await readFile(file, "utf8"); }
-	catch (error) { if (!required && missing(error)) return { config: {}, text: undefined }; throw new Error(`${file}: ${message(error)}`); }
+	catch (error) { if (missing(error)) return { config: {}, text: undefined }; throw new Error(`${file}: ${message(error)}`); }
 	try { return { config: validateConfig(JSON.parse(text), file), text }; }
 	catch (error) { throw new Error(`${file}: ${message(error)}`); }
 }
@@ -40,38 +39,33 @@ function normalize(config: GuidesConfig, file: string): GuidesConfig {
 
 export class GuidesStore {
 	readonly globalFile: string;
-	constructor(agentDir: string, readonly defaultsFile = fileURLToPath(new URL("../guides.default.json", import.meta.url))) {
+	constructor(agentDir: string) {
 		this.globalFile = resolve(agentDir, "guides.json");
 	}
 	async load(cwd: string, trusted: boolean, scope: "project" | "global" = "project", requireWrite = false): Promise<Snapshot> {
 		if (requireWrite && scope === "project" && !trusted) throw new Error("Project guides editing requires project trust.");
-		const template = await readConfig(this.defaultsFile, true);
-		// The shipped JSON is a global installation template, based at the agent directory.
-		const defaults = validateDefaults(normalize(template.config, this.globalFile), this.defaultsFile);
 		const global = await readConfig(this.globalFile);
 		const projectFile = join(cwd, ".pi", "guides.json");
 		const project = scope === "project" && trusted ? await readConfig(projectFile) : { config: {} };
-		const inherited = resolveSteps(defaults, scope === "project" ? normalize(global.config, this.globalFile) : {}, {}, this.globalFile, projectFile, this.defaultsFile);
+		const inherited = resolveSteps(scope === "project" ? normalize(global.config, this.globalFile) : {}, {}, this.globalFile, projectFile);
 		return {
 			file: scope === "global" ? this.globalFile : projectFile,
 			config: scope === "global" ? global.config : project.config,
-			resolved: resolveSteps(defaults, normalize(global.config, this.globalFile), normalize(project.config, projectFile), this.globalFile, projectFile, this.defaultsFile),
+			resolved: resolveSteps(normalize(global.config, this.globalFile), normalize(project.config, projectFile), this.globalFile, projectFile),
 			inherited, scope, writable: scope === "global" || trusted,
 		};
 	}
 	async resources(resolved: Resolved): Promise<Resources> {
 		const prompts: Partial<Record<Step, string>> = {};
-		const seenPrompts = new Set<string>(), skillPaths = new Set<string>();
+		const skillPaths = new Set<string>();
 		for (const s of Object.keys(resolved)) {
 			const entry = resolved[s];
 			if (!entry.enabled) continue;
+			prompts[s] = "";
 			if (entry.prompt !== null) {
 				try {
 					const canonical = await realpath(entry.prompt);
-					if (!seenPrompts.has(canonical)) {
-						prompts[s] = await readFile(canonical, "utf8");
-						seenPrompts.add(canonical);
-					}
+					prompts[s] = await readFile(canonical, "utf8");
 				} catch (error) { throw new Error(`${entry.prompt}: ${message(error)}`); }
 			}
 			for (const skill of entry.skills) {
@@ -81,6 +75,7 @@ export class GuidesStore {
 					if (!(await stat(canonical)).isFile()) throw new Error("Expected a file");
 					await readFile(canonical, "utf8"); // Check readability; Pi owns parsing and diagnostics.
 					skillPaths.add(canonical);
+					prompts[s] += `\nGuide-owned skill: ${canonical}`;
 				} catch (error) { throw new Error(`${skill}: ${message(error)}`); }
 			}
 		}

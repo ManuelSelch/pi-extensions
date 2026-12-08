@@ -2,6 +2,7 @@ import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { GuidesController } from "./app/controller.ts";
 import { parseCommand } from "./domain/config.ts";
+import { guideProtocol, guideTransition } from "./domain/protocol.ts";
 import { GuidesStore } from "./infra/store.ts";
 import { selectGuides } from "./ui/containers/selection.ts";
 
@@ -34,8 +35,7 @@ export default function guidesExtension(pi: ExtensionAPI): void {
   }
   try {
    const prompt = await controller.prompt(ctx.cwd, ctx.isProjectTrusted());
-   if (prompt) options.sections.guides = prompt;
-   else delete options.sections.guides;
+   options.sections.guides = `${guideProtocol}${prompt ? `\n\n${prompt}` : ""}`;
   } catch (error) {
    const diagnostic = `Guides unavailable: ${errorText(error)}`;
    options.sections.guides = diagnostic;
@@ -48,9 +48,11 @@ export default function guidesExtension(pi: ExtensionAPI): void {
   handler: async (args, ctx) => {
    try {
     const command = parseCommand(args);
-    if (command === "status") { ctx.ui.notify(await controller.status(ctx.cwd, ctx.isProjectTrusted()), "info"); return; }
-    if (command === "preview") { ctx.ui.notify(await controller.prompt(ctx.cwd, ctx.isProjectTrusted()) || "(No guides prompt)", "info"); return; }
+    if (command === "status") { ctx.ui.notify(await controller.status(ctx.cwd, ctx.isProjectTrusted(), sessionOverrides(ctx)), "info"); return; }
+    if (command === "preview") { ctx.ui.notify(await controller.prompt(ctx.cwd, ctx.isProjectTrusted(), sessionOverrides(ctx)) || "(No enabled guide instructions)", "info"); return; }
     if (!ctx.hasUI) { ctx.ui.notify("Guides editing requires an interactive selection dialog.", "error"); return; }
+    // During streaming Pi queues custom messages; wait before reconstructing branch state.
+    if (command === "session") await ctx.waitForIdle();
     const editing = command === "session"
      ? await controller.openSession(ctx.cwd, ctx.isProjectTrusted(), sessionOverrides(ctx))
      : await controller.open(ctx.cwd, ctx.isProjectTrusted(), command);
@@ -62,11 +64,11 @@ export default function guidesExtension(pi: ExtensionAPI): void {
       const values = editing.draft.values();
       const messages: string[] = [];
       for (const step of Object.keys(changes)) {
-       if (values[step]) {
-        const prompt = await controller.sessionInstructions(editing.snapshot.resolved, step);
-        messages.push(`Guide ${step} is now enabled.${prompt ? `\n\n${prompt}` : ""}`);
-       } else messages.push(`Guide ${step} is now disabled. Do not follow its previous instructions.`);
+       const prompt = values[step] ? await controller.sessionInstructions(editing.snapshot.resolved, step) : "";
+       messages.push(guideTransition(step, values[step], prompt, changes[step] === null));
       }
+      await ctx.waitForIdle();
+      if (editing.snapshot.writable && !ctx.isProjectTrusted()) throw new Error("Project trust changed; reopen guides selection.");
       pi.sendMessage({ customType: "guides-session", content: messages.join("\n\n"), display: false, details: { changes } }, { triggerTurn: false });
       ctx.ui.notify("Session guides updated.", "info");
       return;

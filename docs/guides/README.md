@@ -1,60 +1,53 @@
 # pi-guides
 
-- Optional instruction guides and native skills, not workflow execution or orchestration.
+- Generic instruction loader, resolver and native selector; no workflow execution, built-in guide names or mandatory content templates.
+- Implementation lives in [pi-guides/](../../pi-guides/); optional starter configuration and prompts live separately in [guide-content/](../../guide-content/README.md).
 
-## Use
-- `/guides project` opens the project selection popup: select a row to toggle it, then Save. Cancel/Escape writes nothing. Bare `/guides` reports usage without opening a popup or writing configuration.
-- `/guides session` stages session-only overrides. Save appends a model-visible, UI-hidden message announcing each change and including newly enabled instructions. Restore returns to inherited project settings. Overrides follow the active session branch and do not modify configuration files.
-- `/guides global` edits global defaults without project overrides.
-- `/guides status` shows settings, resource paths, and pending skill discovery, without source annotations or informational footer text. Popup and status paths use `~` for the home directory.
-- `/guides preview` shows exactly the guides prompt contribution, not full skill bodies.
-- Project popup: Restore removes local enabled fields without deleting custom prompts/skills; changes are staged until Save.
+## Commands
 
-The shipped [guides.default.json](../../pi-guides/guides.default.json) defines the four built-in steps (`mock`, `scenario`, `commit`, `preview`), their enabled states, prompt paths, and skill mappings. Additional steps can be declared in global or trusted project configuration without changing extension code. Settings persist to `<agent-dir>/guides.json` and `<session-cwd>/.pi/guides.json`. There is no version field, ancestor lookup, or Git-root lookup. Project configuration requires project trust. Scope is shown in the popup title.
+- `/guides project`: stage project enablement changes, then Save or Cancel. Restore removes local enabled fields, preserving prompt/skill mappings. Escape writes nothing.
+- `/guides global`: edit global enablement without project/session overrides.
+- `/guides session`: wait until idle, then append session-only state updates, with current instructions when enabling. Restore explicitly releases session ownership back to project/global configuration, including later configuration changes. No configuration files change and no agent turn is started.
+- `/guides status`: inspect effective project plus session enablement, paths, configured skills and last-submitted discovery paths. Paths abbreviate the home directory as `~`.
+- `/guides preview`: show effective enabled guide blocks, including skill ownership paths, not skill bodies or the generic delegation protocol. This is not the unchanged initial system contribution after session toggles.
+- Bare `/guides` reports usage. Editing uses native TUI/RPC dialogs; headless sessions can load guides but cannot edit through the popup.
 
-## Rename from workflow
-- Rename personal `workflow.json` and project `.pi/workflow.json` to `guides.json` in the same directories. Move personal `workflow/` assets to `guides/` and update their configured paths.
-- Update explicit extension entries to `pi-guides/index.ts`. The command is `/guides`, the prompt section is `guides`, and session messages use `guides-session`; no old-name aliases or fallback reads are provided.
-- Start a fresh session after migrating: previous session overrides and instructions are not rewritten.
+## Configuration
 
-## Setup / personal migration
-The extension does not create or move personal files on startup. Until setup is approved and applied, the defaults refer to missing personal assets; `/guides project` is usable, but injection/discovery report these paths as unavailable. The local installation was migrated with explicit approval; see [the migration record](MIGRATION.md#local-installation). See the source checklist in [MIGRATION.md](MIGRATION.md). For a new installation, copy [guides.default.json](../../pi-guides/guides.default.json) to `<agent-dir>/guides.json`; preserve existing settings rather than overwriting a configured installation. The repository's prompt templates are under [pi-guides/assets/prompts](../../pi-guides/assets/prompts/), including the independent scenario-approval gate; install editable copies under `<agent-dir>/guides/prompts/`. Managed skills belong under `<agent-dir>/guides/skills/`, not normally scanned skill directories.
-
-Default managed skill paths (relative to `<agent-dir>/guides/skills/`):
-- mock: `mockup-first/SKILL.md`
-- scenario: none
-- commit: none
-- preview: none
-
-## Configure resources
-Edit JSON and Markdown directly; the popup changes enablement only. Example global override:
+- Read `<agent-dir>/guides.json`, then trusted `<session-cwd>/.pi/guides.json`. No Git-root or ancestor lookup, version field or legacy fallback.
+- Missing configuration means no guides. Nothing is installed, migrated or written at startup. See [optional setup](../../guide-content/README.md).
+- Names start with a lowercase letter and contain lowercase letters, digits and hyphens; `constructor` and `prototype` are reserved.
+- Guide order follows global `steps` declaration order, then project-only names. Overrides preserve an existing name's position; no special `preview` ordering.
+- Fields inherit independently, global → project → session enablement. Undeclared fields default to `enabled: false`, `prompt: null`, `skills: []`.
+- `false` disables, `prompt: null` selects no prompt, and `skills: []` selects no skills. Skill lists replace rather than concatenate.
+- Paths resolve relative to the declaring JSON file; absolute paths are accepted. Skills must name readable `SKILL.md` files. No shell/environment interpolation occurs.
+- JSON/Markdown edits manage resources; selectors change only enablement. Unknown unrelated JSON fields survive writes.
 
 ```json
 {
   "steps": {
-    "mock": { "enabled": true, "prompt": "guides/prompts/mock.md", "skills": ["guides/skills/mockup-first/SKILL.md"] },
-    "commit": { "enabled": false }
+    "review": {
+      "enabled": true,
+      "prompt": "guides/prompts/review.md",
+      "skills": []
+    }
   }
 }
 ```
 
-Add a custom step under `steps`, for example `"agentation-watch": { "enabled": false, "prompt": "guides/prompts/agentation-watch.md", "skills": [] }` in the global file. Names must start with a lowercase letter and contain only lowercase letters, digits, and hyphens; `constructor` and `prototype` are reserved. New steps default to disabled with no prompt or skills; they appear in the selector and can be overridden by projects. Order follows shipped defaults, then newly declared global steps, then newly declared project steps, with `preview` always last. The optional [Agentation watch prompt](../../pi-guides/assets/prompts/agentation-watch.md) can be copied to the configured global path. Enabling it supplies guidance; explicitly ask to watch when ready.
+## Session activation and cache behavior
 
-The optional [Kaneo task management prompt](../../pi-guides/assets/prompts/kaneo.md) can likewise be installed as a custom `kaneo` step. Enable it for projects where Kaneo should track the active task; it guides MCP use, progress updates, approval and verification reporting, and proposed backlog discoveries. It does not configure the Kaneo MCP server.
+- A stable generic system contract identifies named guide blocks as conditional instructions and delegates subsequent activation changes to `guides-session` messages containing `guide-state-update` blocks.
+- Session toggles append model-visible, UI-hidden updates. They do not rewrite the initial system guide contribution. Latest updates supersede earlier state for that guide; enabling includes its current named block and skill ownership.
+- Disabling withdraws that guide's requirements, not independently applicable instructions or explicit requests for the activity. It cannot revoke higher-priority rules imposed elsewhere.
+- State is reconstructed from the active session branch; abandoned branches do not contribute. Status, preview and the session selector share effective-state resolution.
+- Global/project configuration and prompt-file edits still refresh the base system contribution at the next agent run. Cache-prefix preservation applies to session toggles, not arbitrary content/configuration edits or provider caching guarantees.
+- Skills are discovered only at startup or `/reload`, independently of session toggles. Enabling a previously undiscovered skill does not register it dynamically. Discovery/advertising is availability, not a workflow mandate.
+- Existing history cannot be erased. Reload/start a fresh session to adopt the new delegation protocol cleanly; older unscoped instructions or independently discovered skills can still conflict. Model obedience is not guaranteed by structural tests.
 
-Omitted fields inherit (shipped JSON → global → explicit project values). The shipped file is a global installation template: its relative paths use `<agent-dir>`, so the same JSON also works when copied to global `guides.json`. Missing or incomplete shipped defaults produce explicit errors, never a TypeScript fallback. `false` disables; `prompt: null` selects no prompt; `skills: []` selects no skills. Skill lists replace inherited lists. Relative paths are anchored to the file declaring them; absolute paths are accepted. Skills must name `SKILL.md` files. No shell/environment interpolation occurs. Unknown unrelated fields survive writes; malformed known fields are rejected.
+## Safety and verification
 
-## Visual feature handover
-- The enabled [Preview guide](../../pi-guides/assets/prompts/preview.md) instructs the agent to start or reuse a managed preview of the implemented app at task end, share the URL, and leave it running for review.
-- It applies to visual features and UI changes only; preview failures must be reported. It does not authorize browser automation or replace tests/approval.
-- Plan and Design are no longer built-in steps. Remove their entries from personal/project JSON to stop declaring them as custom steps; specialist skills remain available for explicit requests.
-
-## Activation and limits
-Project and global prompts refresh on the next agent run. Session changes append messages without altering the guides system-prompt section. Skills are submitted through native Pi discovery at startup or `/reload`; session toggles do not alter discovered skills, and full bodies remain lazy-loaded. Native Pi diagnostics handle malformed skills and name collisions. Reload rebuilds available skills, but cannot erase instructions already read into the conversation: start a fresh session for a clean reset. Independently discovered copies, client-supplied instructions, and old memory mandates can still require disabled steps until migration removes them.
-
-Native selection dialogs work in TUI and RPC; no custom terminal widget is used. Headless sessions still discover/inject, but cannot edit through a popup. Structured prompt sections are required; there is no full-system-prompt replacement fallback. Another extension forcing an opaque full prompt can supersede structured sections.
-
-Writes use an exclusive adjacent `.lock` directory, conflict checks, a same-directory temporary file, and atomic rename. If a process crashes, verify no writer remains before manually removing the reported lock. Manual edits that ignore the lock still have a narrow final check/rename race; do not edit a file while saving its popup.
-
-## Verification
-Run `npm test -- pi-guides`, `npm run typecheck`, and `npm test`. Native integration tests use locally available SDK 1.0.2 and installed Pi 1.4.0 when present; set `PI_GUIDES_SDK_ENTRIES` to a path-delimited list of SDK `dist/index.js` files elsewhere. Fixtures use temporary agent/project directories and make no model calls.
+- Untrusted project configuration is ignored; project edits require trust. Invalid settings or unreadable enabled resources report responsible paths, never silently fall back to bundled content.
+- Writes use an exclusive adjacent `.lock` directory, conflict checks, a same-directory temporary file and atomic rename. After a crash, verify no writer remains before removing a stale lock. Do not edit JSON while saving its popup.
+- Architecture: [runtime boundaries](architecture.md). Historical contracts: [requirements](REQUIREMENTS.md), [design](DESIGN.md). Personal migration record: [migration](MIGRATION.md).
+- Final checks use Pi pipeline suites `pi-guides`, `tests` and `typecheck`. Native SDK tests use isolated temporary directories and a fake model stream; they check payload delivery/prefix preservation, not live model compliance or cache-hit billing.

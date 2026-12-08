@@ -12,44 +12,43 @@ async function fixture(t) {
   await fs.mkdir(agent); await fs.mkdir(cwd);
   const store=new GuidesStore(agent);
   const write=async(file,value)=>{await fs.mkdir(path.dirname(file),{recursive:true});await fs.writeFile(file,JSON.stringify(value));};
+  const starter=JSON.parse(await fs.readFile(path.join(__dirname,'../../../guide-content/guides.example.json'),'utf8'));
+  await write(path.join(agent,'guides.json'),starter);
   return {agent,cwd,store,write};
 }
-test('defaults point outside scanned skills and all steps are enabled', async t=>{
- const {store,cwd,agent}=await fixture(t);const s=await store.load(cwd,true);
- assert.equal(s.resolved.mock.prompt,path.join(agent,'guides/prompts/mock.md'));
- assert.equal(s.resolved.mock.skills[0],path.join(agent,'guides/skills/mockup-first/SKILL.md'));
- assert.ok(Object.values(s.resolved).every(v=>v.enabled));
+test('missing configuration means no guides and creates no files', async t=>{
+ const {store,cwd,agent}=await fixture(t);
+ await fs.rm(path.join(agent,'guides.json'));
+ const snapshot=await store.load(cwd,true);
+ assert.deepEqual(plain(snapshot.resolved),{});
+ assert.deepEqual(plain(await store.resources(snapshot.resolved)),{prompt:'',skillPaths:[]});
+ assert.deepEqual(await fs.readdir(agent),[]);
+ assert.deepEqual(await fs.readdir(cwd),[]);
 });
-test('rereads JSON-owned defaults and anchors template paths to the agent directory',async t=>{
- const {agent,cwd,write}=await fixture(t);
- const defaultsFile=path.join(agent,'templates/guides.default.json');
- const config={steps:Object.fromEntries(['mock','scenario','commit','preview'].map(s=>[s,{enabled:true,prompt:null,skills:[]}]))};
- config.steps.mock={enabled:false,prompt:'custom.md',skills:['custom/SKILL.md']};
- await write(defaultsFile,config);
- const store=new GuidesStore(agent,defaultsFile);
+
+test('rereads only installed configuration and anchors resources to its declaring file',async t=>{
+ const {agent,cwd,store,write}=await fixture(t);
+ const file=path.join(agent,'guides.json');
+ await write(file,{steps:{review:{enabled:true,prompt:'custom.md',skills:['custom/SKILL.md']}}});
  const initial=await store.load(cwd,true);
- assert.equal(initial.resolved.mock.enabled,false);
- assert.equal(initial.resolved.mock.prompt,path.join(agent,'custom.md'));
- assert.deepEqual(plain(initial.resolved.mock.skills),[path.join(agent,'custom/SKILL.md')]);
- assert.equal(initial.resolved.mock.sources.skills,defaultsFile);
- config.steps.mock={enabled:true,prompt:'changed.md',skills:[]};await write(defaultsFile,config);
+ assert.deepEqual(Object.keys(initial.resolved),['review']);
+ assert.equal(initial.resolved.review.prompt,path.join(agent,'custom.md'));
+ assert.deepEqual(plain(initial.resolved.review.skills),[path.join(agent,'custom/SKILL.md')]);
+ assert.equal(initial.resolved.review.sources.skills,file);
+ await write(file,{steps:{review:{prompt:'changed.md'}}});
  const changed=await store.load(cwd,true);
- assert.equal(changed.resolved.mock.enabled,true);
- assert.equal(changed.resolved.mock.prompt,path.join(agent,'changed.md'));
- assert.deepEqual(plain(changed.resolved.mock.skills),[]);
- await write(path.join(agent,'guides.json'),{steps:{mock:{enabled:false,prompt:null,skills:[]}}});
- const overridden=await store.load(cwd,true);
- assert.equal(overridden.resolved.mock.enabled,false);assert.equal(overridden.resolved.mock.prompt,null);
- assert.equal(overridden.resolved.mock.sources.enabled,path.join(agent,'guides.json'));
+ assert.equal(changed.resolved.review.enabled,false);
+ assert.equal(changed.resolved.review.prompt,path.join(agent,'changed.md'));
+ assert.deepEqual(plain(changed.resolved.review.skills),[]);
 });
-test('missing, malformed or incomplete shipped defaults never fall back to TypeScript values',async t=>{
- const {agent,cwd,write}=await fixture(t);const file=path.join(agent,'guides.default.json');
- const store=new GuidesStore(agent,file);
- await assert.rejects(store.load(cwd,true),/guides.default.json/);
- await write(file,{steps:{mock:{enabled:true}}});
- await assert.rejects(store.load(cwd,true),/guides.default.json/);
+
+test('partial configurations are valid and malformed installed configuration reports its path',async t=>{
+ const {agent,cwd,store,write}=await fixture(t);
+ const file=path.join(agent,'guides.json');
+ await write(file,{steps:{review:{enabled:true}}});
+ assert.equal((await store.load(cwd,true)).resolved.review.prompt,null);
  await fs.writeFile(file,'{broken');
- await assert.rejects(store.load(cwd,true),/guides.default.json/);
+ await assert.rejects(store.load(cwd,true),/guides.json/);
 });
 test('global popup saves retain fully explicit mappings and unrelated values',async t=>{
  const {agent,cwd,store,write}=await fixture(t);
@@ -71,16 +70,30 @@ test('resolves inherited paths at their declaring file and never reads untrusted
  await assert.rejects(store.load(cwd,true),/guides.json/);
  await assert.rejects(store.load(cwd,false,'project',true),/trust/);
 });
-test('skips disabled missing resources and deduplicates canonical prompt and skill paths',async t=>{
+test('skips disabled missing resources and preserves separate prompt ownership while deduplicating skills',async t=>{
  const {store,cwd,write,agent}=await fixture(t);
  const prompt=path.join(agent,'one.md'),skill=path.join(agent,'one/SKILL.md');
  await fs.writeFile(prompt,'same prompt');await fs.mkdir(path.dirname(skill));await fs.writeFile(skill,'---\nname: one\ndescription: test\n---\nbody');
  await fs.symlink(prompt,path.join(agent,'alias.md'));
- await write(path.join(agent,'guides.json'),{steps:{mock:{prompt:'one.md',skills:['one/SKILL.md']},scenario:{prompt:'alias.md',skills:['one/SKILL.md']},commit:{enabled:false},preview:{enabled:false}}});
+ await write(path.join(agent,'guides.json'),{steps:{mock:{enabled:true,prompt:'one.md',skills:['one/SKILL.md']},scenario:{enabled:true,prompt:'alias.md',skills:['one/SKILL.md']},commit:{enabled:false,prompt:'missing.md'},preview:{enabled:false}}});
  const resources=await store.resources((await store.load(cwd,true)).resolved);
- assert.deepEqual(plain(resources.skillPaths),[skill]);assert.equal(resources.prompt,'## mock\nsame prompt');
+ assert.deepEqual(plain(resources.skillPaths),[skill]);
+ assert.equal(resources.prompt,`<guide id="mock">\n## mock\nsame prompt\nGuide-owned skill: ${skill}\n</guide>\n\n<guide id="scenario">\n## scenario\nsame prompt\nGuide-owned skill: ${skill}\n</guide>`);
  await fs.rm(skill);await assert.rejects(store.resources((await store.load(cwd,true)).resolved),/SKILL.md/);
 });
+test('skills-only guides retain an ownership block without eagerly injecting skill bodies',async t=>{
+ const {store,cwd,write,agent}=await fixture(t);
+ const skill=path.join(agent,'review/SKILL.md');
+ await fs.mkdir(path.dirname(skill));
+ await fs.writeFile(skill,'---\nname: review\ndescription: Review\n---\nPRIVATE BODY');
+ await write(path.join(agent,'guides.json'),{steps:{review:{enabled:true,skills:['review/SKILL.md']}}});
+ const resources=await store.resources((await store.load(cwd,true)).resolved);
+ assert.deepEqual(plain(resources.skillPaths),[skill]);
+ assert.ok(resources.prompt.includes('<guide id="review">'));
+ assert.ok(resources.prompt.includes(`Guide-owned skill: ${skill}`));
+ assert.ok(!resources.prompt.includes('PRIVATE BODY'));
+});
+
 test('saves minimal patches, preserves unknown and resource fields, and supports inheritance reset',async t=>{
  const {store,cwd,write}=await fixture(t);const file=path.join(cwd,'.pi/guides.json');
  await write(file,{note:'keep',steps:{mock:{prompt:null,skills:[],extra:4}}});

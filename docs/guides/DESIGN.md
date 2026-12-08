@@ -1,5 +1,8 @@
 # Guides Extension — Design
 
+- Historical design, retained rather than rewritten as evidence for the new implementation. Built-in defaults/order and mandatory shipped-template loading below are superseded by the approved generic loader.
+- Current architecture and append-only session activation: [runtime boundaries](architecture.md). Current commands/configuration: [README](README.md).
+
 ## Overview
 The save-message refinement reports only `Saved: <display-path>` for project and global saves, reusing home-directory abbreviation and removing all reload/context advisories from successful saves. No-op messages and errors stay unchanged.
 
