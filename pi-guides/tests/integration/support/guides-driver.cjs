@@ -3,16 +3,16 @@ const path = require('node:path');
 const os = require('node:os');
 const assert = require('node:assert/strict');
 const { load } = require('../../support/load.cjs');
+const { fixtureConfig } = require('../../support/config.cjs');
 async function createGuidesDriver(t) {
  const dir=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'guides-dialog-')));
  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
  const agent=path.join(dir,'agent'),cwd=path.join(dir,'project');
  const write=async(file,value)=>{await fs.mkdir(path.dirname(file),{recursive:true});await fs.writeFile(file,typeof value==='string'?value:JSON.stringify(value));};
  await fs.mkdir(cwd,{recursive:true});
- for (const s of ['mock','scenario','commit','preview']) await write(path.join(agent,'guides/prompts',s+'.md'),s==='scenario'?'Write scenarios and wait for explicit approval before implementing; applies independently of other guides.':s+' instructions');
- await write(path.join(agent,'guides/prompts/preview.md'),await fs.readFile(path.join(__dirname,'../../../../guide-content/prompts/preview.md'),'utf8'));
+ for (const s of ['mock','scenario','commit','preview']) await write(path.join(agent,'guides/prompts',s+'.md'),s+' instructions');
  for (const s of ['mockup-first']) await write(path.join(agent,'guides/skills',s,'SKILL.md'),'---\nname: '+s.split('/').at(-1)+'\ndescription: Example\n---\nSECRET SKILL BODY');
- const starter=JSON.parse(await fs.readFile(path.join(__dirname,'../../../../guide-content/guides.example.json'),'utf8'));
+ const starter=fixtureConfig();
  const withStarter=value=>({...starter,...value,steps:Object.fromEntries([...new Set([...Object.keys(starter.steps),...Object.keys(value.steps??{})])].map(step=>[step,{...starter.steps[step],...value.steps?.[step]}]))});
  await write(path.join(agent,'guides.json'),starter);
  const commands=new Map(),events=new Map(),notifications=[],dialogs=[];let choices=[],trusted=true,hasUI=true,lastEvent,discovered,branch=[],firstPrompt;
@@ -53,10 +53,6 @@ async function createGuidesDriver(t) {
   selectBranch(entries){branch=structuredClone(entries);},
   async disableAllProjectGuides(){await write(path.join(cwd,'.pi/guides.json'),{steps:Object.fromEntries(Object.keys(starter.steps).map(name=>[name,{enabled:false}]))});},
   async defineCustomStep(name, content){await write(path.join(agent,'guides/prompts',name+'.md'),content);await write(path.join(agent,'guides.json'),withStarter({steps:{[name]:{enabled:false,prompt:'guides/prompts/'+name+'.md',skills:[]}}}));},
-  async installKaneoGuides(){const prompt=await fs.readFile(path.join(__dirname,'../../../../guide-content/prompts/kaneo.md'),'utf8');await write(path.join(agent,'guides/prompts/kaneo.md'),prompt);await write(path.join(agent,'guides.json'),withStarter({steps:{kaneo:{enabled:false,prompt:'guides/prompts/kaneo.md',skills:[]}}}));},
-  thenKaneoTaskMaintenanceGuidance(){const text=lastEvent.systemPromptOptions.sections.guides;for(const phrase of ['Kaneo MCP server','status','verification','approval'])assert.ok(text.includes(phrase),phrase);},
-  thenKaneoDiscoveryGuidance(){const text=lastEvent.systemPromptOptions.sections.guides;for(const phrase of ['propose separate backlog items','blocks','related','subtask','speculative'])assert.ok(text.includes(phrase),phrase);},
-  thenKaneoGuidanceAbsent(){assert.ok(!(lastEvent.systemPromptOptions.sections.guides??'').includes('Kaneo MCP server'));},
   async setProject(value){await write(path.join(cwd,'.pi/guides.json'),value);},
   async setGlobalOverrides(value){await write(path.join(agent,'guides.json'),withStarter(value));},
   async removeGlobalConfig(){await fs.rm(path.join(agent,'guides.json'));},

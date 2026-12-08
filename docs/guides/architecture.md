@@ -8,7 +8,7 @@
 - [Controller](../../pi-guides/app/controller.ts): coordinate configuration/resources, effective inspection and selector drafts; remember the last native discovery submission for this runtime.
 - [Store](../../pi-guides/infra/store.ts): read only installed global/trusted-project configuration, anchor paths to declarations, read resources and write minimal conflict-checked patches.
 - [Selector](../../pi-guides/ui/containers/selection.ts): native selection loop over configured names. No built-in guide registry or ordering exceptions.
-- [Starter content](../../guide-content/README.md): optional installation examples. Production extension code never reads them.
+- Guide content: user-owned global/project configuration and referenced prompt/skill files. No repository templates or default content are loaded or bundled; tests use self-contained synthetic fixtures.
 
 ## Ownership and lifetime
 

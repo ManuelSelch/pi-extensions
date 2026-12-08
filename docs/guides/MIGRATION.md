@@ -4,7 +4,7 @@ This changes files outside the extensions repository and needs explicit user app
 
 ## Proposed changes
 1. Back up the source skill directories, developer skill, global guides files if present, and guides-related memory preferences under `<agent-dir>/backups/guides-<timestamp>/`. Record each original location and keep a restore manifest. Refuse to overwrite an existing destination.
-2. Install editable copies of the four repository [prompt templates](../../guide-content/prompts/) under `<agent-dir>/guides/prompts/`. Create a global `guides.json` from [guides.example.json](../../guide-content/guides.example.json), with explicit enabled states and prompt/skill paths, without a version field. Fill omitted fields only when migrating an existing global configuration.
+2. Historically, editable copies of four repository prompt templates were installed under `<agent-dir>/guides/prompts/`, and global `guides.json` was populated with explicit enabled states and prompt/skill paths. These repository templates have since been removed; maintain installed content directly or create your own configuration. Preserve existing settings when migrating.
 3. Move whole skill directories out of automatic scanning:
    - `skills/mockup-first/` → `guides/skills/mockup-first/`
    - `skills/roles/analyst/` → `guides/skills/roles/analyst/`
@@ -31,7 +31,7 @@ A separately approved defaults migration replaced TypeScript mappings with shipp
 
 ## Generic-loader follow-up
 
-- Starter templates now live under [guide-content](../../guide-content/README.md) and are never runtime defaults. Existing installations must declare their own guide names, enabled states and mappings explicitly.
+- Starter templates were separated from implementation and subsequently removed at the user's request. Existing installations declare their own guide names, enabled states and mappings explicitly; installed personal content was not removed.
 - The inspected local global configuration already contains explicit mappings; this repository change does not modify personal configuration, prompts, skills or memory.
 - Session changes now use explicitly delegated named guide blocks and state updates. Reload/start a fresh session to adopt the protocol cleanly; this changes the initial prompt once, while later session toggles remain append-only.
 - No backward-compatibility reads of the old shipped default file or aliases are provided.

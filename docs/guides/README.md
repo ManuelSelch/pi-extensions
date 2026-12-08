@@ -1,7 +1,7 @@
 # pi-guides
 
 - Generic instruction loader, resolver and native selector; no workflow execution, built-in guide names or mandatory content templates.
-- Implementation lives in [pi-guides/](../../pi-guides/); optional starter configuration and prompts live separately in [guide-content/](../../guide-content/README.md).
+- Implementation lives in [pi-guides/](../../pi-guides/). Guide configuration, prompts and skills are user-owned installed files; no starter content is bundled.
 
 ## Commands
 
@@ -15,7 +15,7 @@
 ## Configuration
 
 - Read `<agent-dir>/guides.json`, then trusted `<session-cwd>/.pi/guides.json`. No Git-root or ancestor lookup, version field or legacy fallback.
-- Missing configuration means no guides. Nothing is installed, migrated or written at startup. See [optional setup](../../guide-content/README.md).
+- Missing configuration means no guides. Nothing is installed, migrated or written at startup. Create your own `guides.json` and referenced Markdown/skill files; see the example below.
 - Names start with a lowercase letter and contain lowercase letters, digits and hyphens; `constructor` and `prototype` are reserved.
 - Guide order follows global `steps` declaration order, then project-only names. Overrides preserve an existing name's position; no special `preview` ordering.
 - Fields inherit independently, global → project → session enablement. Undeclared fields default to `enabled: false`, `prompt: null`, `skills: []`.

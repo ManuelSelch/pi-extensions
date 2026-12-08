@@ -5,6 +5,7 @@ const path = require('node:path');
 const os = require('node:os');
 const {load, plain} = require('../support/load.cjs');
 const { GuidesStore } = load('infra/store.ts');
+const { fixtureConfig } = require('../support/config.cjs');
 async function fixture(t) {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'guides-store-')));
   t.after(() => fs.rm(dir,{recursive:true,force:true}));
@@ -12,7 +13,7 @@ async function fixture(t) {
   await fs.mkdir(agent); await fs.mkdir(cwd);
   const store=new GuidesStore(agent);
   const write=async(file,value)=>{await fs.mkdir(path.dirname(file),{recursive:true});await fs.writeFile(file,JSON.stringify(value));};
-  const starter=JSON.parse(await fs.readFile(path.join(__dirname,'../../../guide-content/guides.example.json'),'utf8'));
+  const starter=fixtureConfig();
   await write(path.join(agent,'guides.json'),starter);
   return {agent,cwd,store,write};
 }

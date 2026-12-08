@@ -1,12 +1,13 @@
 const {test}=require('node:test');
 const {createGuidesDriver}=require('./support/guides-driver.cjs');
-test('configured guide order is preserved and preview guides a live implementation handover',async t=>{
+test('configured guide order and independent prompt contributions are preserved',async t=>{
  const app=await createGuidesDriver(t);
  await app.defineCustomStep('custom-review','CUSTOM REVIEW instructions');
  await app.choose(['custom-review','Save']);
  await app.run();
  app.thenGuidesOrder(['mock','scenario','commit','preview','custom-review']);
- for(const phrase of ['preview_start','at the end of the task','implemented application','leave the managed preview running','report the blocker','does not authorize browser automation'])app.thenPromptContains(phrase);
+ app.thenPromptContains('preview instructions');
+ app.thenPromptContains('CUSTOM REVIEW instructions');
  app.thenPromptExcludes('## plan');
  app.thenPromptExcludes('## design');
 });
@@ -52,25 +53,25 @@ test('Agentation watch guide can be disabled without changing other guidance',as
  await app.choose(['agentation-watch','Save']);
  await app.run();app.thenPromptExcludes('AGENTATION WATCH instructions');app.thenPromptContains('mock instructions');
 });
-test('Kaneo guide can be enabled to guide task maintenance through the MCP server',async t=>{
+test('enabling a custom guide injects its configured content',async t=>{
  const app=await createGuidesDriver(t);
- await app.installKaneoGuides();
- await app.choose(['kaneo','Save']);
+ await app.defineCustomStep('review','CUSTOM CONTENT');
+ await app.choose(['review','Save']);
  await app.run();
- app.thenKaneoTaskMaintenanceGuidance();
+ app.thenPromptContains('CUSTOM CONTENT');
 });
-test('Kaneo guide supplies guidance for discovery capture without derailing the current task',async t=>{
+test('custom guide content preserves multiple paragraphs and formatting',async t=>{
  const app=await createGuidesDriver(t);
- await app.installKaneoGuides();
- await app.choose(['kaneo','Save']);
+ await app.defineCustomStep('review','First paragraph\n\n- Fixture bullet\n- Second bullet');
+ await app.choose(['review','Save']);
  await app.run();
- app.thenKaneoDiscoveryGuidance();
+ app.thenPromptContains('First paragraph\n\n- Fixture bullet\n- Second bullet');
 });
-test('disabled Kaneo guide does not inject task management guidance',async t=>{
+test('disabled custom guides contribute no prompt content',async t=>{
  const app=await createGuidesDriver(t);
- await app.installKaneoGuides();
+ await app.defineCustomStep('review','CUSTOM CONTENT');
  await app.run();
- app.thenKaneoGuidanceAbsent();
+ app.thenPromptExcludes('CUSTOM CONTENT');
 });
 test('multiple popup toggles save a minimal patch; other sections survive',async t=>{
  const app=await createGuidesDriver(t);await app.discover();app.thenDiscoveredCount(1);
@@ -78,7 +79,7 @@ test('multiple popup toggles save a minimal patch; other sections survive',async
  await app.choose(['mock','commit','Save']);app.thenInitialChecks({mock:true,scenario:true,commit:true,preview:true});app.thenScopeLabel('project');
  await app.thenProjectConfig({steps:{mock:{enabled:false},commit:{enabled:false}}});
  await app.thenGlobalOverrides({note:'global unchanged',steps:{mock:{enabled:true}}});
- await app.run();app.thenPromptContains('preview_start');app.thenOtherSectionPreserved();
+ await app.run();app.thenPromptContains('preview instructions');app.thenOtherSectionPreserved();
  await app.status();app.thenNotificationContains('/reload');
  await app.discover();app.thenDiscoveredCount(0);
 });
@@ -129,10 +130,10 @@ test('status retains resource errors',async t=>{
  const app=await createGuidesDriver(t);await app.deletePrompt('mock');await app.status();
  app.thenNotificationContains('Guides unavailable:');app.thenNotificationContains('mock.md');
 });
-test('scenario gate remains independently enabled without plan or design',async t=>{
+test('a configured guide remains independently enabled when the others are disabled',async t=>{
  const app=await createGuidesDriver(t);
  await app.setProject({steps:{mock:{enabled:false},commit:{enabled:false},preview:{enabled:false}}});
- await app.run();app.thenPromptContains('wait for explicit approval before implementing');app.thenPromptContains('independently of other guides');app.thenOtherSectionPreserved();
+ await app.run();app.thenPromptContains('scenario instructions');app.thenPromptExcludes('mock instructions');app.thenPromptExcludes('commit instructions');app.thenPromptExcludes('preview instructions');app.thenOtherSectionPreserved();
 });
 test('all-off keeps the delegation protocol; prompt edits refresh without reload',async t=>{
  const app=await createGuidesDriver(t);await app.run();app.thenPromptContains('mock instructions');
