@@ -427,15 +427,21 @@ export class Pipeline {
 		let reason: "cancelled" | "timed-out" | undefined;
 		let escalation: ReturnType<typeof setTimeout> | undefined;
 		let childClosed = false;
+		let terminationError: unknown;
 		const kill = (sig: NodeJS.Signals) => {
 			if (!child.pid) return;
 			try { if (process.platform === "win32") execFile("taskkill", ["/pid", String(child.pid), "/T", "/F"], () => {}); else process.kill(-child.pid, sig); }
 			catch (error) { if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error; }
 		};
+		// AbortSignal and timer callbacks must not throw outside the run promise.
+		const terminate = (sig: NodeJS.Signals) => {
+			try { kill(sig); }
+			catch (error) { terminationError ??= error; }
+		};
 		const stop = (why: "cancelled" | "timed-out") => {
 			if (reason) return;
-			reason = why; kill("SIGTERM");
-			escalation = setTimeout(() => kill("SIGKILL"), 250);
+			reason = why; terminate("SIGTERM");
+			escalation = setTimeout(() => terminate("SIGKILL"), 250);
 		};
 		const abort = () => stop("cancelled");
 		let logError: Error | undefined;
@@ -460,6 +466,11 @@ export class Pipeline {
 			});
 			if (!log.destroyed) { const finished = once(log, "finish"); log.end(); await finished; }
 			if (logError) throw logError;
+			if (terminationError !== undefined) {
+				const error = new Error(`Process termination failed: ${String(terminationError)}`);
+				await appendFile(result.logPath, `\n${error}\n`);
+				throw error;
+			}
 		} finally {
 			clearTimeout(timer); if (escalation) clearTimeout(escalation);
 			signal?.removeEventListener("abort", abort);

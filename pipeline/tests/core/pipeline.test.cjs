@@ -251,6 +251,33 @@ test('post-exit cleanup still fails for unexpected errors', { skip: process.plat
   assert.match(result.output, /EIO/);
 });
 
+test('termination permission errors stay in failed results instead of escaping callbacks', { skip: process.platform === 'win32' }, async t => {
+  const f = await fixture(t);
+  const callbacks = [];
+  const localProcess = Object.create(process);
+  localProcess.kill = () => { throw Object.assign(new Error('kill EPERM'), { code: 'EPERM' }); };
+  const { Pipeline } = load(undefined, {}, {
+    process: localProcess,
+    setTimeout(fn) { callbacks.push(fn); return callbacks.length; },
+    clearTimeout() {},
+  });
+  const p = new Pipeline(f.root, f.cache);
+  await p.configure(config('setTimeout(() => {}, 400)'), approve);
+  const running = p.run('unit');
+  let result;
+  try {
+    await waitFor(() => callbacks.length > 0);
+    assert.doesNotThrow(() => callbacks.shift()(), 'timeout callback must capture termination errors');
+    assert.equal(callbacks.length, 1, 'failed SIGTERM must still schedule escalation');
+    assert.doesNotThrow(() => callbacks.shift()(), 'escalation callback must capture termination errors');
+  } finally {
+    [result] = await running;
+  }
+  assert.equal(result.outcome, 'failed');
+  assert.match(result.output, /termination failed.*EPERM/i);
+  assert.match(await fs.readFile(result.logPath, 'utf8'), /termination failed.*EPERM/i);
+});
+
 test('enforces timeout, cancellation and exclusive worktree locks', async t => {
   const f = await fixture(t); const { Pipeline } = load(); const p = new Pipeline(f.root, f.cache);
   const c = config('setTimeout(() => {}, 10000)'); c.suites.unit.timeoutSeconds = 0.1;

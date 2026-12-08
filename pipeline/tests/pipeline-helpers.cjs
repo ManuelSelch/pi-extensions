@@ -4,13 +4,13 @@ const path = require('node:path');
 const os = require('node:os');
 const vm = require('node:vm');
 const ts = require('typescript');
-function load(file = 'pipeline/core/pipeline.ts', overrides = {}) {
+function load(file = 'pipeline/core/pipeline.ts', overrides = {}, globals = {}) {
   const module = { exports: {} };
   const code = ts.transpileModule(readFileSync(path.join(__dirname, '..', '..', file), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
-  vm.runInNewContext(code, { module, exports: module.exports, process, Buffer, console, setTimeout, clearTimeout, AbortController,
-    require(id) { if (id in overrides) return overrides[id]; if (id.startsWith('.') && id.endsWith('.ts')) return load(path.join(path.dirname(file), id), overrides); return require(id); } });
+  vm.runInNewContext(code, { module, exports: module.exports, process, Buffer, console, setTimeout, clearTimeout, AbortController, ...globals,
+    require(id) { if (id in overrides) return overrides[id]; if (id.startsWith('.') && id.endsWith('.ts')) return load(path.join(path.dirname(file), id), overrides, globals); return require(id); } });
   return module.exports;
 }
 async function fixture(t) {
