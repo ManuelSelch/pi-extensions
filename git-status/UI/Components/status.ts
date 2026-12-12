@@ -96,6 +96,8 @@ function formatBranch(status: BranchStatus, current: boolean): StatusRow {
 	return { name, detail: { kind: "text", value: detail }, color, accent: true, branch: true, current };
 }
 
+const MAX_BRANCH_ROWS = 5;
+
 export function formatRepositoryStatus(snapshot: RepositoryStatus): StatusRow[] {
 	const name = formatRepositoryLabel(snapshot.repoName, snapshot.status.branch, snapshot.worktreeName);
 	const rows: StatusRow[] = [{ name, detail: { kind: "text", value: formatFileStatus(snapshot.status).join("  ") }, accent: true,
@@ -103,11 +105,18 @@ export function formatRepositoryStatus(snapshot: RepositoryStatus): StatusRow[] 
 	if (snapshot.primaryUnavailable) rows.push({ name: "primary branch unavailable", color: "warning" });
 	if (snapshot.status.branch === "detached") rows.push({ name: "detached HEAD", color: "warning", current: true });
 	let merged = 0;
+	let visible = 0;
+	let overflow = 0;
 	for (const branch of snapshot.branches) {
 		const current = branch.branch === snapshot.status.branch;
 		if (branch.kind === "feature" && branch.unmerged === 0 && !current) merged++;
-		else rows.push(formatBranch(branch, current));
+		else if (visible >= MAX_BRANCH_ROWS) overflow++;
+		else {
+			rows.push(formatBranch(branch, current));
+			visible++;
+		}
 	}
+	if (overflow > 0) rows.push({ name: `+${overflow} more ${overflow === 1 ? "branch" : "branches"}`, color: "muted" });
 	if (merged > 0) rows.push({ name: `✓ ${merged} ${merged === 1 ? "branch" : "branches"}`, color: "muted" });
 	return rows;
 }

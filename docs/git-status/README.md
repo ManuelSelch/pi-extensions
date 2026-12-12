@@ -2,11 +2,12 @@
 
 The checkout line shows the repository and uncommitted files—not the active branch or upstream arrows. `clean` refers only to files, not merge status.
 
-Below it, branch rows appear in this order:
+Below it, at most five individual branch rows appear in this order:
 1. Primary checkout's branch, with its upstream push/behind status.
 2. Current branch, if different from primary.
-3. Other unmerged or unknown linked-worktree branches, alphabetically.
-4. A muted `N merged branches` count for other merged branches (omitted when zero).
+3. Other unmerged or unknown linked-worktree branches, alphabetically, until the cap is reached.
+
+Extra unmerged or unknown branches are summarized as `+N more branches`. Other merged branches are counted separately as `✓ N branches`. Both summaries are omitted when zero.
 
 The current branch uses the theme's accent color; other branch names are muted. It remains individually visible, even when merged, and is excluded from the collapsed count. A detached checkout displays `detached HEAD` in the accent color instead. Each visible branch appears once in the summary. Feature rows display `●N`, a muted `✓`, or `merge unknown`. No primary/worktree labels or merge-target suffixes are displayed.
 

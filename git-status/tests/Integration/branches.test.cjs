@@ -17,6 +17,30 @@ test('clean pushed feature is still unmerged; primary/current/others have stable
   app.thenBranches(['main', 'feat/z', 'fix/a']);
 });
 
+test('caps the widget at five branch rows and counts overflow separately from merged branches', async t => {
+  const app = new GitStatusDriver(t);
+  for (const branch of ['feat/a', 'feat/b', 'feat/c', 'feat/d', 'feat/e']) {
+    app.addBranch(branch);
+    app.commit(branch);
+  }
+  app.addBranch('feat/z');
+
+  await app.start('feat/z');
+
+  app.thenRows(['main  no upstream', 'z  ✓', 'a  ●1', 'b  ●1', 'c  ●1', '+2 more branches']);
+
+  app.removeBranch('feat/e');
+  app.addBranch('feat/merged');
+  await app.refresh();
+
+  app.thenRows(['main  no upstream', 'z  ✓', 'a  ●1', 'b  ●1', 'c  ●1', '+1 more branch', '✓ 1 branch']);
+
+  app.removeBranch('feat/d');
+  await app.refresh();
+
+  app.thenRows(['main  no upstream', 'z  ✓', 'a  ●1', 'b  ●1', 'c  ●1', '✓ 1 branch']);
+});
+
 test('merging updates the widget and shows primary commits to push', async t => {
   const app = new GitStatusDriver(t);
   app.setUpstream();
