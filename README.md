@@ -6,6 +6,10 @@ entry points directly through jiti; there is no Pi build step.
 
 The [Claude Code marketplace](.claude-plugin/marketplace.json) lists compatible plugins in this repository. See [pipeline's Claude instructions](pipeline/docs/README.md#claude-code) for installation and its MCP server.
 
+## Benchmark tools
+
+- [Replay benchmark](docs/replay-benchmark/README.md): run a Pi profile against a commit-pinned coding scenario and grade the submitted patch independently.
+
 ## Active extensions
 
 | Entry point | Commands / behaviour |

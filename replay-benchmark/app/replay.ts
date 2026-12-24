@@ -1,0 +1,94 @@
+import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { profileSchema, scenarioSchema } from "../domain/config.ts";
+import { checkout, execute, git } from "../infra/process.ts";
+import { readMetrics } from "../infra/metrics.ts";
+
+const json = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
+
+export async function replay(scenarioFile: string, profileFile: string, resultsDir: string) {
+  const scenario = scenarioSchema.parse(json(scenarioFile));
+  const profile = profileSchema.parse(json(profileFile));
+  const fixtureDir = dirname(resolve(scenarioFile));
+  const profileDir = dirname(resolve(profileFile));
+  const repository = resolve(fixtureDir, scenario.repository);
+  const prompt = readFileSync(resolve(fixtureDir, scenario.prompt), "utf8");
+  if (!prompt.trim()) throw new Error("Scenario prompt is empty");
+  if (prompt.startsWith("@")) throw new Error("Scenario prompt must not start with Pi's @file syntax");
+  if (!statSync(repository).isDirectory()) throw new Error("Scenario repository must be a local directory");
+  if (process.platform === "win32") throw new Error("Replay requires POSIX process groups; use macOS or Linux");
+
+  const root = resolve(resultsDir);
+  mkdirSync(root, { recursive: true, mode: 0o700 });
+  const artifactDir = mkdtempSync(join(root, `${scenario.id}-${profile.id}-`));
+  const scratch = mkdtempSync(join(tmpdir(), "pi-replay-"));
+  const work = join(scratch, "agent");
+  const grading = join(scratch, "grading");
+  const events = join(artifactDir, "events.jsonl");
+  const patch = join(artifactDir, "submission.patch");
+  const result = {
+    scenario: scenario.id, profile: profile.id, start: scenario.start, artifactDir,
+    recordedAt: new Date().toISOString(),
+    outcome: "runner_error",
+    error: undefined as string | undefined,
+    agent: undefined as Awaited<ReturnType<typeof execute>> | undefined,
+    usage: undefined as Awaited<ReturnType<typeof readMetrics>>["usage"] | undefined,
+    checks: [] as Array<Awaited<ReturnType<typeof execute>> & { id: string; outcome: string }>,
+  };
+
+  try {
+    checkout(work, repository, scenario.start);
+    const command = profile.command.map(arg => arg.replaceAll("{profileDir}", () => profileDir));
+    result.agent = await execute(
+      [command[0], ...command.slice(1), "--mode", "json", "--session-dir", join(artifactDir, "sessions"), "--", prompt],
+      work, events, join(artifactDir, "agent.stderr.log"), scenario.timeoutSeconds,
+    );
+    const metrics = await readMetrics(events);
+    const completed = !result.agent.timedOut && result.agent.exitCode === 0 &&
+      metrics.invalidRecords === 0 && metrics.settled && metrics.stopReason === "stop";
+    result.usage = completed ? metrics.usage : { ...metrics.usage, complete: false, estimatedCostUsd: null };
+    if (!completed) {
+      result.outcome = result.agent.timedOut ? "agent_timeout" : "agent_failed";
+      result.error = result.agent.error ?? (!result.agent.timedOut
+        ? `Pi did not finish normally (exit=${result.agent.exitCode}, settled=${metrics.settled}, stop=${metrics.stopReason}, invalid records=${metrics.invalidRecords})`
+        : undefined);
+      return result;
+    }
+
+    // Snapshot the working tree, not the agent's mutable index or its HEAD.
+    const env = { GIT_INDEX_FILE: join(scratch, "submission.index") };
+    git(work, ["read-tree", scenario.start], env);
+    git(work, ["add", "-A", "--", "."], env);
+    const fd = openSync(patch, "wx", 0o600);
+    try {
+      git(work, ["diff", "--cached", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", scenario.start, "--"], env, fd);
+    } finally {
+      closeSync(fd);
+    }
+
+    checkout(grading, repository, scenario.start);
+    if (statSync(patch).size > 0) git(grading, ["apply", "--index", "--", patch]);
+    for (const check of scenario.checks) {
+      const [program, ...args] = check.command;
+      const expand = (arg: string) => arg.replaceAll("{fixtureDir}", () => fixtureDir);
+      const run = await execute(
+        [expand(program), ...args.map(expand)], grading,
+        join(artifactDir, `check-${check.id}.stdout.log`), join(artifactDir, `check-${check.id}.stderr.log`), check.timeoutSeconds,
+      );
+      const outcome = run.timedOut ? "timeout" : run.error ? "error" : run.exitCode === 0 ? "passed" : "failed";
+      result.checks.push({ id: check.id, outcome, ...run });
+    }
+    result.outcome = result.checks.every(check => check.outcome === "passed") ? "passed" : "checks_failed";
+    return result;
+  } catch (error) {
+    result.error = error instanceof Error ? error.message : String(error);
+    return result;
+  } finally {
+    try {
+      writeFileSync(join(artifactDir, "result.json"), JSON.stringify(result, null, 2) + "\n", { mode: 0o600, flag: "wx" });
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  }
+}

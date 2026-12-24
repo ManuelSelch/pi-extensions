@@ -1,0 +1,41 @@
+# Pi replay benchmark
+
+- Run one real Pi attempt against a pinned coding scenario, then grade its patch independently of the assistant's final answer.
+- Requires Node.js 24+, Git, and a Pi build with the `agent_settled` JSON event. Runs on macOS and Linux; it is a CLI, not an auto-loaded Pi extension.
+
+## Configure an attempt
+
+In a **separate directory** from the target repository, put `scenario.json`, `prompt.md`, and your trusted checker. Example `scenario.json`:
+
+```json
+{
+  "id": "fix-value",
+  "repository": "../my-project",
+  "start": "0123456789abcdef0123456789abcdef01234567",
+  "prompt": "prompt.md",
+  "timeoutSeconds": 900,
+  "checks": [
+    { "id": "acceptance", "command": ["node", "{fixtureDir}/check.mjs"], "timeoutSeconds": 60 }
+  ]
+}
+```
+
+- Replace `start` with the full starting commit hash. Repository and prompt paths are relative to the scenario file. Write the task in plain text; an initial `@` would be parsed by Pi as a file attachment and is rejected.
+- The checker script runs with the grading checkout as its working directory. Exit zero only when acceptance passes. Keep trusted assertions outside the submitted patch; scripts in the submission are not independent graders. Checks run in order in the same grading checkout and may prepare dependencies there.
+- A profile is a separate JSON file, e.g. `{"id":"baseline","command":["pi","--provider","openai-codex","--model","YOUR_MODEL","--thinking","medium"]}`. Pin the same model and thinking for baseline and candidate. Use Pi's explicit configuration flags as needed; `{profileDir}` expands within profile arguments. Do not supply session, continuation, or mode options; the runner supplies those for a fresh JSON-mode attempt. Profiles and check commands run directly, without a shell.
+
+```sh
+node replay-benchmark/cli.ts path/to/scenario.json path/to/baseline.json path/to/private-results
+```
+
+- Change only the profile for a candidate run. Use the same input fixture and independent checks. Verify that your checker rejects the untouched starting tree and accepts a known-good submission before comparing profiles.
+- Exit codes: `0` passed, `1` failed check or Pi run, `2` invalid invocation/configuration or runner error. Each started attempt writes a unique directory with `result.json`, Pi events and stderr, any saved session, and (after normal Pi completion) the patch and check logs. Keep these out of Git: they may contain task data, reasoning, credentials emitted by tools, or private code.
+
+## What is measured
+
+- Fresh shallow checkout with no configured origin. The runner captures tracked changes and non-ignored new files as a binary-capable Git patch and applies it to a second checkout at the same commit. It grades the working-tree submission, not the agent's Git history or its working directory. No dependency setup or submodule checkout is implicit.
+- Agent wall time excludes checkout and grading; checks have their own time limits. Timeouts kill the subprocess group, not deliberately detached processes.
+- Input, output, cache tokens, and estimated USD come from Pi's completed assistant messages and successful compactions with reported usage. Peak prompt tokens is the largest reported input plus cached input, not a tokenization of the next request. Cost is an estimate, not a bill; it is null on failed/incomplete runs, missing usage, or a zero reported price with nonzero tokens. Unreported provider work and external tool services are not priced.
+- This is a local benchmark for trusted repos, profiles, and checkers, **not an anti-cheat sandbox**. Processes inherit the caller's permissions, environment and network access. The checkout separation prevents accidental contamination, not deliberate tampering. Use a disposable VM or container and a separately protected grader for untrusted runs or hidden tests.
+
+- First slice: one prompt and one attempt per invocation. Repetition, comparison reports, and scripted follow-ups are not built in.

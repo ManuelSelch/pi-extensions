@@ -1,0 +1,103 @@
+const assert = require('node:assert/strict');
+const { execFileSync, spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { test } = require('node:test');
+
+const cli = path.resolve(__dirname, '../../cli.ts');
+
+function fixture(t, agent, timeoutSeconds = 5) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-replay-test-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const put = (file, content) => fs.writeFileSync(path.join(root, file), content);
+  const git = (...args) => execFileSync('git', ['-C', path.join(root, 'repo'), ...args], { encoding: 'utf8' }).trim();
+  fs.mkdirSync(path.join(root, 'repo'));
+  git('init', '-q');
+  put('repo/value.txt', 'broken\n');
+  git('add', '.');
+  git('-c', 'user.name=Replay', '-c', 'user.email=replay@example.test', 'commit', '-qm', 'Start');
+  const start = git('rev-parse', 'HEAD');
+  put('repo/value.txt', 'dirty source\n');
+  put('prompt.md', 'Fix the value\n');
+  put('agent.cjs', agent);
+  put('check.cjs', `
+    const fs = require('node:fs');
+    const cp = require('node:child_process');
+    if (fs.existsSync('.git/scratch') || cp.execFileSync('git', ['rev-parse', 'HEAD'], {encoding:'utf8'}).trim() !== '${start}') process.exit(2);
+    if (fs.readFileSync('value.txt', 'utf8') !== 'fixed\\n' || !fs.existsSync('added.txt')) process.exit(1);
+  `);
+  put('scenario.json', JSON.stringify({
+    id: 'fix-value', repository: './repo', start, prompt: 'prompt.md', timeoutSeconds,
+    checks: [{ id: 'value', command: [process.execPath, '{fixtureDir}/check.cjs'], timeoutSeconds: 5 }],
+  }));
+  put('profile.json', JSON.stringify({ id: 'baseline', command: [process.execPath, path.join(root, 'agent.cjs')] }));
+  return {
+    root, start,
+    run: () => spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', cli, 'scenario.json', 'profile.json', 'results'], {
+      cwd: root, encoding: 'utf8', timeout: 15_000,
+    }),
+  };
+}
+
+const completion = `
+  console.log(JSON.stringify({type: 'message_end', message: {role: 'assistant', stopReason: 'stop', usage: {input: 20, output: 4, cacheRead: 10, cacheWrite: 5, cost: {total: 0.02}}}}));
+  console.log(JSON.stringify({type: 'agent_settled', aborted: false}));
+`;
+
+function report(run, exit) {
+  assert.equal(run.status, exit, run.stderr || run.error?.message);
+  return JSON.parse(run.stdout);
+}
+
+test('grades the submitted patch from the pinned commit without touching the source checkout', t => {
+  const task = fixture(t, `
+    const fs = require('node:fs');
+    if (process.argv[2] !== '--mode' || process.argv[3] !== 'json' || process.argv.at(-1) !== 'Fix the value\\n') process.exit(4);
+    if (fs.readFileSync('value.txt', 'utf8') !== 'broken\\n') process.exit(5);
+    fs.writeFileSync('value.txt', 'fixed\\n');
+    fs.writeFileSync('added.txt', 'new file');
+    fs.mkdirSync('.git/scratch');
+    ${completion}
+  `);
+
+  const result = report(task.run(), 0);
+
+  assert.equal(result.outcome, 'passed');
+  assert.equal(result.start, task.start);
+  assert.equal(result.checks[0].outcome, 'passed');
+  assert.equal(result.usage.estimatedCostUsd, 0.02);
+  assert.equal(result.usage.peakPromptTokens, 35);
+  assert.match(fs.readFileSync(path.join(result.artifactDir, 'submission.patch'), 'utf8'), /added\.txt/);
+  assert.ok(fs.existsSync(path.join(result.artifactDir, 'result.json')));
+  assert.ok(fs.existsSync(path.join(result.artifactDir, 'events.jsonl')));
+  assert.equal(fs.readFileSync(path.join(task.root, 'repo/value.txt'), 'utf8'), 'dirty source\n');
+});
+
+test('an agent that claims success still fails an independent checker', t => {
+  const task = fixture(t, completion);
+
+  const result = report(task.run(), 1);
+
+  assert.equal(result.outcome, 'checks_failed');
+  assert.equal(result.checks[0].exitCode, 1);
+});
+
+test('a timed-out run is saved and not graded', t => {
+  const task = fixture(t, 'setInterval(() => {}, 100);', 0.2);
+
+  const result = report(task.run(), 1);
+
+  assert.equal(result.outcome, 'agent_timeout');
+  assert.equal(result.usage.estimatedCostUsd, null);
+  assert.deepEqual(result.checks, []);
+});
+
+test('a zero exit without valid completion is not graded', t => {
+  const task = fixture(t, `console.log('not a Pi event');`);
+
+  const result = report(task.run(), 1);
+
+  assert.equal(result.outcome, 'agent_failed');
+  assert.deepEqual(result.checks, []);
+});
