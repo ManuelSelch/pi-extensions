@@ -21,6 +21,12 @@ export const mockupPages: MockupPage[] = [
     states: [{ value: 'ready', label: 'Populated' }, { value: 'empty', label: 'Empty' }, { value: 'error', label: 'Unavailable' }],
     toggles: [],
   },
+  {
+    id: 'pipeline-widget', label: 'Pipeline widget', path: '/pipeline-widget/', revision: '1', status: 'approved', approvedVariant: 'default',
+    variants: [{ value: 'default', label: 'Compact' }],
+    states: [{ value: 'fresh', label: 'Fresh worktree' }, { value: 'mixed', label: 'Mixed results' }, { value: 'prepare', label: 'Setup failed' }],
+    toggles: [],
+  },
 ];
 
 export type Selection = { page: string; variant: string; state: string; options: Record<string, string>; toggles: Record<string, boolean> };

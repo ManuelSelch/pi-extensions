@@ -35,6 +35,7 @@ async function createDriver() {
   });
   extension({ registerTool(tool) { tools[tool.name] = tool; }, registerCommand(name, command) { commands[name] = command; }, on(name, fn) { events[name] = fn; } });
   const ctx = { cwd: f.root, mode: 'rpc', hasUI: true, isIdle: () => true, ui: { theme: { fg: (_color, text) => text }, setWidget: (_key, value) => widgets.push(value), notify: text => notices.push(text) } };
+  const showsUnrunSuites = count => widgets.at(-1)?.some(line => line.replace(/ {2,}/g, ' ').trim() === `○ Local 0/${count} run`);
   const d = { tools, events, commands, widgets, notices, ctx,
     async holdSourceScan() {
       await fs.writeFile(sourcePath, 'source');
@@ -42,8 +43,8 @@ async function createDriver() {
       scanGate = new Promise(resolve => { releaseScan = resolve; });
     },
     async settleAgent() { settlePromise = events.agent_settled({}, ctx); },
-    async shouldShowLocalSuiteWhileSourceScanPending(name) {
-      await waitFor(() => widgets.at(-1)?.some(line => line.includes(`${name} never`)) && scanStarted);
+    async shouldShowLocalSummaryWhileSourceScanPending(count) {
+      await waitFor(() => showsUnrunSuites(count) && scanStarted);
       assert.equal(scanHeld, true);
     },
     async shouldNotRunAutomaticJobs() {
@@ -68,19 +69,19 @@ async function createDriver() {
     },
     startSession: () => events.session_start({}, ctx),
     async refreshAfterFileChange() { await events.tool_execution_end({ toolName: 'write' }, ctx); },
-    async shouldShowLocalSuiteWhileGitHubPending(name) {
-      await waitFor(() => widgets.at(-1)?.some(line => line.includes(`${name} never`)));
+    async shouldShowLocalSummaryWhileGitHubPending(count) {
+      await waitFor(() => showsUnrunSuites(count));
       assert.ok(!widgets.at(-1).some(line => line.includes('GitHub')));
     },
     respondWithGitHubWorkflow(name) { resolveRemote({ repository: 'owner/repo', branch: 'main', workflows: [{ name, status: 'completed', conclusion: 'success' }] }); },
-    async shouldShowLocalAndGitHub(suite, workflow) {
+    async shouldShowLocalAndGitHub(count, workflow) {
       await waitFor(() => widgets.at(-1)?.some(line => line.includes(`GitHub ${workflow}`)));
-      assert.ok(widgets.at(-1).some(line => line.includes(`${suite} never`)));
+      assert.ok(showsUnrunSuites(count));
     },
     failGitHubResponse(kind) { resolveRemote({ repository: 'owner/repo', branch: 'main', workflows: [], error: 'unavailable', errorKind: kind }); },
-    async shouldShowLocalAndGitHubError(suite, kind) {
+    async shouldShowLocalAndGitHubError(count, kind) {
       await waitFor(() => widgets.at(-1)?.some(line => line.includes(`GitHub · unavailable · ${kind}`)));
-      assert.ok(widgets.at(-1).some(line => line.includes(`${suite} never`)));
+      assert.ok(showsUnrunSuites(count));
     },
     async requestPipelineCompletions(prefix) { completions = await commands.pipeline.getArgumentCompletions(prefix); },
     async shouldSuggestCompletions(expected) { assert.deepEqual(Array.from(completions ?? [], item => item.value), expected); },
@@ -101,7 +102,7 @@ test('local results appear before a slow source scan completes', async () => {
 
   await app.startSession();
 
-  await app.shouldShowLocalSuiteWhileSourceScanPending('web');
+  await app.shouldShowLocalSummaryWhileSourceScanPending(1);
   app.finishSourceScan();
 });
 
@@ -110,7 +111,7 @@ test('automatic jobs wait for a completed source scan', async () => {
   await app.configureNamedSuites(['web'], { auto: 'after-agent' });
   await app.holdSourceScan();
   await app.startSession();
-  await app.shouldShowLocalSuiteWhileSourceScanPending('web');
+  await app.shouldShowLocalSummaryWhileSourceScanPending(1);
   await app.settleAgent();
 
   await app.shouldNotRunAutomaticJobs();
@@ -126,9 +127,9 @@ test('local widget appears while GitHub is pending and gains remote results late
 
   await app.startSession();
 
-  await app.shouldShowLocalSuiteWhileGitHubPending('web');
+  await app.shouldShowLocalSummaryWhileGitHubPending(2);
   app.respondWithGitHubWorkflow('CI');
-  await app.shouldShowLocalAndGitHub('web', 'CI');
+  await app.shouldShowLocalAndGitHub(2, 'CI');
 });
 
 test('local updates continue while a GitHub request is pending', async () => {
@@ -136,12 +137,12 @@ test('local updates continue while a GitHub request is pending', async () => {
   await app.configureNamedSuites(['web']);
   app.holdGitHubResponse();
   await app.startSession();
-  await app.shouldShowLocalSuiteWhileGitHubPending('web');
+  await app.shouldShowLocalSummaryWhileGitHubPending(1);
 
-  await app.configureNamedSuites(['server']);
+  await app.configureNamedSuites(['web', 'server']);
   await app.refreshAfterFileChange();
 
-  await app.shouldShowLocalSuiteWhileGitHubPending('server');
+  await app.shouldShowLocalSummaryWhileGitHubPending(2);
 });
 
 test('GitHub failure does not hide local results', async () => {
@@ -149,11 +150,11 @@ test('GitHub failure does not hide local results', async () => {
   await app.configureNamedSuites(['web']);
   app.holdGitHubResponse();
   await app.startSession();
-  await app.shouldShowLocalSuiteWhileGitHubPending('web');
+  await app.shouldShowLocalSummaryWhileGitHubPending(1);
 
   app.failGitHubResponse('timeout');
 
-  await app.shouldShowLocalAndGitHubError('web', 'timeout');
+  await app.shouldShowLocalAndGitHubError(1, 'timeout');
 });
 
 test('pipeline completion offers run before choosing a suite', async () => {
