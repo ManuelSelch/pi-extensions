@@ -7,7 +7,7 @@ const { test } = require('node:test');
 
 const cli = path.resolve(__dirname, '../../cli.ts');
 
-function fixture(t, agent, timeoutSeconds = 5) {
+function fixture(t, agent, timeoutSeconds = 5, withFollowUp = false) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-replay-test-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const put = (file, content) => fs.writeFileSync(path.join(root, file), content);
@@ -20,6 +20,7 @@ function fixture(t, agent, timeoutSeconds = 5) {
   const start = git('rev-parse', 'HEAD');
   put('repo/value.txt', 'dirty source\n');
   put('prompt.md', 'Fix the value\n');
+  if (withFollowUp) put('follow-up.md', 'Check the value again\n');
   put('agent.cjs', agent);
   put('check.cjs', `
     const fs = require('node:fs');
@@ -29,6 +30,7 @@ function fixture(t, agent, timeoutSeconds = 5) {
   `);
   put('scenario.json', JSON.stringify({
     id: 'fix-value', repository: './repo', start, prompt: 'prompt.md', timeoutSeconds,
+    ...(withFollowUp ? { followUps: ['follow-up.md'] } : {}),
     checks: [{ id: 'value', command: [process.execPath, '{fixtureDir}/check.cjs'], timeoutSeconds: 5 }],
   }));
   put('profile.json', JSON.stringify({ id: 'baseline', command: [process.execPath, path.join(root, 'agent.cjs')] }));
@@ -96,6 +98,39 @@ test('a timed-out run is saved and not graded', t => {
 
   assert.equal(result.outcome, 'agent_timeout');
   assert.equal(result.usage.estimatedCostUsd, null);
+  assert.deepEqual(result.checks, []);
+});
+
+test('runs the follow-up in the same process and reports usage and edits for each phase', t => {
+  const task = fixture(t, `
+    const assert = require('node:assert/strict');
+    const fs = require('node:fs');
+    assert.deepEqual(process.argv.slice(process.argv.indexOf('--') + 1), ['Fix the value\\n', 'Check the value again\\n']);
+    ${completion}
+    console.log(JSON.stringify({type: 'agent_start'}));
+    console.log(JSON.stringify({type: 'entry_appended', entry: {type: 'context_edit'}}));
+    fs.writeFileSync('value.txt', 'fixed\\n');
+    fs.writeFileSync('added.txt', 'follow-up output');
+    ${completion}
+  `, 5, true);
+
+  const result = report(task.run(), 0);
+
+  assert.equal(result.outcome, 'passed');
+  assert.equal(result.usage.input, 40);
+  assert.deepEqual(result.phases.map(p => [p.prompt, p.usage.input, p.usage.contextEdits, p.status]), [
+    ['prompt.md', 20, 0, 'completed'], ['follow-up.md', 20, 1, 'completed'],
+  ]);
+  assert.ok(result.phases.every(p => Number.isInteger(p.elapsedMs) && p.elapsedMs >= 0));
+});
+
+test('does not grade when the follow-up did not run', t => {
+  const task = fixture(t, completion, 5, true);
+
+  const result = report(task.run(), 1);
+
+  assert.equal(result.outcome, 'agent_failed');
+  assert.deepEqual(result.phases.map(p => p.status), ['completed', 'not_run']);
   assert.deepEqual(result.checks, []);
 });
 

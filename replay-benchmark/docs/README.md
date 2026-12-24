@@ -31,6 +31,7 @@ node replay-benchmark/cli.ts path/to/scenario.json path/to/baseline.json path/to
 ```
 
 - Change only the profile for a candidate run. Use the same input fixture and independent checks. Verify that your checker rejects the untouched starting tree and accepts a known-good submission before comparing profiles.
+- Optional `followUps` lists prompt files relative to the scenario, in delivery order. Pi runs them in the **same session and process** after each preceding prompt settles. The scenario timeout covers the whole agent run; the external checker grades the final patch, not each phase.
 - Exit codes: `0` passed, `1` failed check or Pi run, `2` invalid invocation/configuration or runner error. Each started attempt writes a unique directory with `result.json`, Pi events and stderr, any saved session, and (after normal Pi completion) the patch and check logs. Keep these out of Git: they may contain task data, reasoning, credentials emitted by tools, or private code.
 
 ## View local history
@@ -52,4 +53,5 @@ node replay-benchmark/history/cli.ts ../private-replay-results
 - Input, output, cache tokens, and estimated USD come from Pi's completed assistant messages and successful compactions with reported usage. Peak prompt tokens is the largest reported input plus cached input, not a tokenization of the next request. Cost is an estimate, not a bill; it is null on failed/incomplete runs, missing usage, or a zero reported price with nonzero tokens. Unreported provider work and external tool services are not priced. `usage.contextEdits` counts persisted Pi `context_edit` entries from this attempt's saved sessions (including any Pi recovery edits); it is null if the session is missing or unreadable.
 - This is a local benchmark for trusted repos, profiles, and checkers, **not an anti-cheat sandbox**. Processes inherit the caller's permissions, environment and network access. The checkout separation prevents accidental contamination, not deliberate tampering. Use a disposable VM or container and a separately protected grader for untrusted runs or hidden tests.
 
-- First slice: one prompt and one attempt per invocation. Repetition, comparison reports, and scripted follow-ups are not built in.
+- For multi-prompt attempts, `result.json.phases` records each prompt's completion status, wall time up to its observed settlement, token/cache usage, estimated cost, and emitted `context_edit` count. Phase time excludes checkout and grading; the first phase includes Pi startup. The dashboard still displays attempt totals.
+- One attempt per invocation; use the same scenario and a different profile for a paired comparison.

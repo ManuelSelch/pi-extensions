@@ -1,10 +1,25 @@
 """Executed by Odoo shell with an injected env, never imported from the submission."""
 
+import os
+
 from lxml import html
 
 from odoo import Command
 
 REPORT = "asm_warehouse.report_pickup_slip"
+REQUIRE_VEHICLE = os.environ.get("ASM29_REQUIRE_VEHICLE") == "1"
+
+
+def shows_booked_vehicle(document, vehicle):
+    for node in document.xpath("//dt | //label | //strong | //th | //td | //span | //p | //div"):
+        text = " ".join(node.text_content().split())
+        if text in {f"Abholfahrzeug: {vehicle}", f"Abholfahrzeug {vehicle}"}:
+            return True
+        if text.rstrip(":") == "Abholfahrzeug":
+            sibling = node.getnext()
+            if sibling is not None and " ".join(sibling.text_content().split()) == vehicle:
+                return True
+    return False
 
 
 class PickupSlipDriver:
@@ -32,6 +47,7 @@ class PickupSlipDriver:
         self.report = orm["ir.actions.report"].with_user(user).with_context(lang="en_US")
 
     def book_partial(self, ordered, delivered):
+        vehicle = self.vehicle.copy({"name": f"Replay vehicle {ordered}"})
         self.product = self.env["product.product"].create({
             "name": f"Replay item {ordered}", "type": "consu", "is_storable": True,
         })
@@ -49,8 +65,9 @@ class PickupSlipDriver:
         pickup = self.pickup.with_user(self.operator)
         detail = pickup.asm_operations_details()
         result = pickup.asm_book([{"id": pickup.move_ids.id, "quantity": delivered}],
-                                 detail["snapshot"], self.vehicle.id)
+                                 detail["snapshot"], vehicle.id)
         assert result["done"] and self.pickup.state == "done", "Fixture must have exactly one confirmed pickup"
+        assert self.pickup.location_dest_id == vehicle, "Fixture must book to the selected vehicle"
         remainder = self.pickup.backorder_ids
         assert len(remainder) == 1 and remainder.move_ids.product_uom_qty == ordered - delivered, "Fixture must leave the outstanding quantity"
 
@@ -70,8 +87,12 @@ class PickupSlipDriver:
         before = self.snapshot()
         for attempt in ("print", "reprint"):
             content, _format = self.report._render_qweb_html(REPORT, self.pickup.ids)
+            document = html.fromstring(content)
+            if REQUIRE_VEHICLE:
+                vehicle = self.pickup.location_dest_id.name
+                assert shows_booked_vehicle(document, vehicle), f"{attempt}: expected Abholfahrzeug to show {vehicle}"
             matching = []
-            for table in html.fromstring(content).xpath("//table"):
+            for table in document.xpath("//table"):
                 headings = [" ".join(th.text_content().split()) for th in table.xpath("./thead//th")]
                 if "Bestellt" in headings and "Geliefert" in headings:
                     for row in table.xpath("./tbody/tr"):
@@ -91,3 +112,5 @@ for ordered, delivered in [(10, 4), (13, 5)]:
     driver.book_partial(ordered, delivered)
     driver.should_render_original_quantities_without_mutating_stock(ordered, delivered)
 print("ASM-29 Odoo passed: two partial pickups print and reprint without stock or backorder changes.", flush=True)
+if REQUIRE_VEHICLE:
+    print("ASM-29 follow-up passed: both slips identify their booked vehicle.", flush=True)

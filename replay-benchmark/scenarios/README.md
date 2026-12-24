@@ -48,7 +48,13 @@ for profile in normal-pi normal-pi-palimpsest; do
 done
 ```
 
-- **Compare:** Read `usage.contextEdits`, `input`, `cacheRead`, and `cacheWrite` in each `result.json` alongside the dashboard. A context edit count alone does not establish savings or which extension caused each edit. This remains a single-prompt benchmark; follow-ups are a separate future comparison.
+- **Compare:** Read `usage.contextEdits`, `input`, `cacheRead`, and `cacheWrite` in each `result.json` alongside the dashboard. A context edit count alone does not establish savings or which extension caused each edit.
+
+#### ASM-29: Same-session follow-up
+
+- **Fixture:** [Two-prompt manifest](asm-29-pickup-slip/scenario.follow-up.json). It starts at the same commit, sends the v2 implementation prompt, then sends the [booked-vehicle follow-up](asm-29-pickup-slip/follow-up.md) in the same session. The grader still checks the original invariants and requires **Abholfahrzeug** to show the actual destination vehicle for two synthetic pickups.
+- **Run both profiles:** Substitute `scenario.follow-up.json` for `scenario.json` in the command above. Expect real model calls for both prompts per profile. Keep this comparison separate from the single-prompt v2 runs.
+- **Compare phases:** The dashboard shows totals under `asm-29-pickup-slip-follow-up`; `result.json.phases[1]` isolates follow-up time, usage, cache reads and writes, and context edits. A shorter follow-up alone does not identify pruning, and one follow-up can show a cache rebuild without enough later requests to amortize it.
 
 ## Later batch
 

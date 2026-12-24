@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { profileSchema, scenarioSchema } from "../domain/config.ts";
 import { checkout, execute, git } from "../infra/process.ts";
-import { readContextEdits, readMetrics } from "../infra/metrics.ts";
+import { isSettlement, readContextEdits, readMetrics } from "../infra/metrics.ts";
 
 const json = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
 
@@ -13,9 +13,14 @@ export async function replay(scenarioFile: string, profileFile: string, resultsD
   const fixtureDir = dirname(resolve(scenarioFile));
   const profileDir = dirname(resolve(profileFile));
   const repository = resolve(fixtureDir, scenario.repository);
-  const prompt = readFileSync(resolve(fixtureDir, scenario.prompt), "utf8");
-  if (!prompt.trim()) throw new Error("Scenario prompt is empty");
-  if (prompt.startsWith("@")) throw new Error("Scenario prompt must not start with Pi's @file syntax");
+  const promptFiles = [scenario.prompt, ...(scenario.followUps ?? [])];
+  const prompts = promptFiles.map(file => {
+    const prompt = readFileSync(resolve(fixtureDir, file), "utf8");
+    if (!prompt.trim()) throw new Error(`Scenario prompt is empty: ${file}`);
+    if (prompt.startsWith("@")) throw new Error(`Scenario prompt must not start with Pi's @file syntax: ${file}`);
+    return prompt;
+  });
+  const multiPrompt = prompts.length > 1;
   if (!statSync(repository).isDirectory()) throw new Error("Scenario repository must be a local directory");
   if (process.platform === "win32") throw new Error("Replay requires POSIX process groups; use macOS or Linux");
 
@@ -35,25 +40,30 @@ export async function replay(scenarioFile: string, profileFile: string, resultsD
     error: undefined as string | undefined,
     agent: undefined as Awaited<ReturnType<typeof execute>> | undefined,
     usage: undefined as (Awaited<ReturnType<typeof readMetrics>>["usage"] & { contextEdits: number | null }) | undefined,
+    phases: undefined as Awaited<ReturnType<typeof readMetrics>>["phases"] | undefined,
     checks: [] as Array<Awaited<ReturnType<typeof execute>> & { id: string; outcome: string }>,
   };
 
   try {
     checkout(work, repository, scenario.start);
     const command = profile.command.map(arg => arg.replaceAll("{profileDir}", () => profileDir));
+    const settledTimes: number[] = [];
     result.agent = await execute(
-      [command[0], ...command.slice(1), "--mode", "json", "--session-dir", sessions, "--", prompt],
+      [command[0], ...command.slice(1), "--mode", "json", "--session-dir", sessions, "--", ...prompts],
       work, events, join(artifactDir, "agent.stderr.log"), scenario.timeoutSeconds,
+      multiPrompt ? (line, elapsedMs) => { if (isSettlement(line)) settledTimes.push(elapsedMs); } : undefined,
     );
-    const metrics = await readMetrics(events);
-    const completed = !result.agent.timedOut && result.agent.exitCode === 0 &&
+    const metrics = await readMetrics(events, multiPrompt ? promptFiles : [], settledTimes);
+    if (multiPrompt) result.phases = metrics.phases;
+    const phasesComplete = !multiPrompt || (metrics.settlements === prompts.length && metrics.phases.every(p => p.status === "completed"));
+    const completed = !result.agent.timedOut && !result.agent.error && result.agent.exitCode === 0 && phasesComplete &&
       metrics.invalidRecords === 0 && metrics.settled && metrics.stopReason === "stop";
     const usage = { ...metrics.usage, contextEdits: await readContextEdits(sessions) };
     result.usage = completed ? usage : { ...usage, complete: false, estimatedCostUsd: null };
     if (!completed) {
       result.outcome = result.agent.timedOut ? "agent_timeout" : "agent_failed";
       result.error = result.agent.error ?? (!result.agent.timedOut
-        ? `Pi did not finish normally (exit=${result.agent.exitCode}, settled=${metrics.settled}, stop=${metrics.stopReason}, invalid records=${metrics.invalidRecords})`
+        ? `Pi did not finish normally (exit=${result.agent.exitCode}, settlements=${metrics.settlements}/${prompts.length}, stop=${metrics.stopReason}, invalid records=${metrics.invalidRecords})`
         : undefined);
       return result;
     }

@@ -1,16 +1,22 @@
 import { spawn, execFileSync } from "node:child_process";
-import { mkdirSync, openSync, closeSync } from "node:fs";
+import { mkdirSync, openSync, closeSync, writeFileSync } from "node:fs";
 
 type Command = readonly [string, ...string[]];
 
-export async function execute(command: Command, cwd: string, stdout: string, stderr: string, timeoutSeconds: number) {
+export async function execute(
+  command: Command, cwd: string, stdout: string, stderr: string, timeoutSeconds: number,
+  observeStdoutLine?: (line: string, elapsedMs: number) => void,
+) {
   const start = performance.now();
   const out = openSync(stdout, "wx", 0o600);
   try {
     const err = openSync(stderr, "wx", 0o600);
     try {
       return await new Promise<{ exitCode: number | null; signal: string | null; timedOut: boolean; elapsedMs: number; error?: string }>(resolve => {
-        const child = spawn(command[0], command.slice(1), { cwd, detached: true, stdio: ["ignore", out, err] });
+        const child = spawn(command[0], command.slice(1), {
+          cwd, detached: true, stdio: ["ignore", observeStdoutLine ? "pipe" : out, err],
+        });
+        let pending = "";
         let timedOut = false;
         let error: string | undefined;
         function killGroup() {
@@ -21,6 +27,18 @@ export async function execute(command: Command, cwd: string, stdout: string, std
             if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
           }
         }
+        if (observeStdoutLine) child.stdout?.setEncoding("utf8").on("data", (chunk: string) => {
+          try {
+            writeFileSync(out, chunk);
+            const elapsedMs = Math.round(performance.now() - start);
+            const lines = (pending + chunk).split("\n");
+            pending = lines.pop()!;
+            for (const line of lines) observeStdoutLine(line, elapsedMs);
+          } catch (failure) {
+            error = failure instanceof Error ? failure.message : String(failure);
+            killGroup();
+          }
+        });
         const cancel = () => killGroup();
         process.once("SIGINT", cancel);
         process.once("SIGTERM", cancel);

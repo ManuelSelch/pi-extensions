@@ -39,35 +39,40 @@ export async function readContextEdits(sessions: string): Promise<number | null>
 const counters = ["input", "output", "cacheRead", "cacheWrite"] as const;
 const isNumber = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0;
 
-export async function readMetrics(file: string) {
+function parseEvent(line: string) {
+  try {
+    const event = JSON.parse(line);
+    return typeof event?.type === "string" ? event : null;
+  } catch {
+    return null;
+  }
+}
+
+export const isSettlement = (line: string) => line.includes('"agent_settled"') && parseEvent(line)?.type === "agent_settled";
+
+function accumulate() {
   const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-  let estimatedCostUsd = 0;
+  let observedCost = 0;
   let unknownCost = false;
   let peakPromptTokens: number | null = null;
   let turns = 0;
   let missingUsage = 0;
   let invalidRecords = 0;
+  let started = false;
   let settled = false;
+  let finished = false;
+  let contextEdits = 0;
   let stopReason: string | null = null;
 
-  function record(line: string) {
-    if (!line.trim()) return;
-    let event;
-    try {
-      event = JSON.parse(line);
-    } catch {
-      invalidRecords++;
-      return;
-    }
-    if (!event || typeof event.type !== "string") {
-      invalidRecords++;
-      return;
-    }
-    if (event.type === "agent_start") settled = false;
-    if (event.type === "agent_settled") settled = event.aborted === false;
+  function record(event: ReturnType<typeof parseEvent>) {
+    if (!event) { invalidRecords++; return; }
+    if (event.type === "agent_start") { started = true; settled = false; }
+    if (event.type === "agent_settled") { finished = true; settled = event.aborted === false; }
+    if (event.type === "entry_appended" && event.entry?.type === "context_edit") contextEdits++;
 
     const assistant = event.type === "message_end" && event.message?.role === "assistant";
     if (!assistant && !(event.type === "compaction_end" && event.result)) return;
+    started = true;
     if (assistant) {
       turns++;
       stopReason = event.message.stopReason ?? null;
@@ -81,21 +86,43 @@ export async function readMetrics(file: string) {
     const input = usage.input + usage.cacheRead + usage.cacheWrite;
     peakPromptTokens = Math.max(peakPromptTokens ?? 0, input);
     if (!isNumber(usage.cost?.total) || (usage.cost.total === 0 && input + usage.output > 0)) unknownCost = true;
-    else estimatedCostUsd += usage.cost.total;
+    else observedCost += usage.cost.total;
   }
 
+  function summarize() {
+    const complete = settled && stopReason === "stop" && invalidRecords === 0;
+    const status = complete ? "completed" : finished ? "failed" : started ? "incomplete" : "not_run";
+    return {
+      settled, stopReason, invalidRecords, status, contextEdits,
+      usage: {
+        ...tokens, turns, missingUsage, peakPromptTokens,
+        complete: complete && missingUsage === 0,
+        estimatedCostUsd: complete && turns > 0 && missingUsage === 0 && !unknownCost ? observedCost : null,
+      },
+    };
+  }
+  return { record, summarize };
+}
+
+export async function readMetrics(file: string, prompts: string[] = [], settledTimes: number[] = []) {
+  const total = accumulate();
+  const phaseMeters = prompts.map(() => accumulate());
+  let settlements = 0;
   for await (const { line, complete } of records(file)) {
-    if (complete) record(line);
-    else invalidRecords++; // Pi records are LF-terminated.
+    const event = complete ? parseEvent(line) : null;
+    total.record(event);
+    phaseMeters[settlements]?.record(event);
+    if (event?.type === "agent_settled") settlements++;
   }
-
-  const complete = settled && stopReason === "stop" && invalidRecords === 0;
-  return {
-    settled, stopReason, invalidRecords,
-    usage: {
-      ...tokens, turns, missingUsage, peakPromptTokens,
-      complete: complete && missingUsage === 0,
-      estimatedCostUsd: complete && turns > 0 && missingUsage === 0 && !unknownCost ? estimatedCostUsd : null,
-    },
-  };
+  const phases = phaseMeters.map((meter, index) => {
+    const { status, usage, contextEdits } = meter.summarize();
+    const end = settledTimes[index];
+    const start = index === 0 ? 0 : settledTimes[index - 1];
+    return {
+      prompt: prompts[index], status,
+      elapsedMs: end !== undefined && start !== undefined ? end - start : null,
+      usage: status === "not_run" ? null : { ...usage, contextEdits },
+    };
+  });
+  return { ...total.summarize(), phases, settlements };
 }

@@ -1,5 +1,6 @@
 """Run external ASM-29 assertions on an isolated Odoo database."""
 
+import argparse
 import os
 from pathlib import Path
 import subprocess
@@ -13,7 +14,7 @@ OCA = "3aba25158f6f3a232be08fe595efa8a3fd61e95b"
 HERE = Path(__file__).resolve().parent
 
 
-def check(repo):
+def check(repo, require_vehicle):
     if not (repo / "asm_warehouse" / "__manifest__.py").is_file():
         raise SystemExit("Expected an asm_warehouse checkout")
     context = subprocess.check_output(["docker", "context", "show"], text=True, timeout=15).strip()
@@ -59,7 +60,8 @@ def check(repo):
 
             common = ("run", "--rm", "-i", "--name", app, "--network", network,
                       "-v", f"{repo / 'asm_warehouse'}:/mnt/extra-addons/asm_warehouse:ro",
-                      "-v", f"{root / 'web_company_color'}:/mnt/extra-addons/web_company_color:ro", ODOO)
+                      "-v", f"{root / 'web_company_color'}:/mnt/extra-addons/web_company_color:ro",
+                      "-e", f"ASM29_REQUIRE_VEHICLE={int(require_vehicle)}", ODOO)
             args = ("-d", "asm29_replay", "--db_host=db", "--db_user=odoo", "--db_password=odoo",
                     "--no-http", "--max-cron-threads=0")
             docker(*common, "odoo", *args, "-i", "asm_warehouse", "--without-demo=true", "--stop-after-init",
@@ -77,4 +79,6 @@ def check(repo):
 
 
 if __name__ == "__main__":
-    check(Path.cwd().resolve())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--require-vehicle", action="store_true", help="Also grade the booked vehicle label from the follow-up")
+    check(Path.cwd().resolve(), parser.parse_args().require_vehicle)
