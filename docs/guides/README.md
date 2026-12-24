@@ -50,4 +50,5 @@
 - Untrusted project configuration is ignored; project edits require trust. Invalid settings or unreadable enabled resources report responsible paths, never silently fall back to bundled content.
 - Writes use an exclusive adjacent `.lock` directory, conflict checks, a same-directory temporary file and atomic rename. After a crash, verify no writer remains before removing a stale lock. Do not edit JSON while saving its popup.
 - Architecture: [runtime boundaries](architecture.md). Historical contracts: [requirements](REQUIREMENTS.md), [design](DESIGN.md). Personal migration record: [migration](MIGRATION.md).
-- Final checks use Pi pipeline suites `pi-guides`, `tests` and `typecheck`. Native SDK tests use isolated temporary directories and a fake model stream; they check payload delivery/prefix preservation, not live model compliance or cache-hit billing.
+- Final checks use Pi pipeline suites `pi-guides`, `tests` and `typecheck`. The required native prefix test uses the SDK installed by `npm ci`; set `PI_GUIDES_SDK_ENTRIES` to test other SDK entries (the prefix test uses the first entry).
+- Native SDK tests use isolated temporary directories and a fake model stream. They check payload delivery and prefix preservation, not live model compliance or cache-hit billing.
