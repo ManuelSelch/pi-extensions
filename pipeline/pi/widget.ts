@@ -97,17 +97,36 @@ export function renderWidget(status: PipelineStatus | undefined, theme: Pick<The
 		const passed = suites.filter(([, result]) => result.outcome === "passed").length;
 		const symbol = failed ? "✗" : running ? "◐" : passed === suites.length ? "✓" : "○";
 		const color = failed ? "error" : running ? "accent" : passed === suites.length ? "success" : "muted";
-		// Preparation may be days old; summary age reflects the most recent suite result.
-		const timestamps = suites.flatMap(([, result]) => result.outcome === "never" ? [] : [Date.parse(result.finishedAt ?? result.startedAt)]).filter(Number.isFinite);
+		// A grouped suite may be "never" even after some of its jobs have passed.
+		const commands = suites.flatMap(([, result]) => "jobs" in result ? Object.values(result.jobs) : [result]);
+		const fresh = commands.every(result => result.outcome === "never");
+		const timestamps = commands.flatMap(result => result.outcome === "never" ? [] : [Date.parse(result.finishedAt ?? result.startedAt)]).filter(Number.isFinite);
 		const latest = timestamps.length ? Math.max(...timestamps) : undefined;
 		const elapsed = latest === undefined ? "" : now - latest < 60000 ? "just now" : age(new Date(latest).toISOString(), now);
-		lines.push({ name: `${symbol} Local`, detail: `${passed}/${suites.length}`, elapsed, color });
+		lines.push({ name: `${symbol} Local`, detail: `${passed}/${suites.length}${fresh ? " run" : ""}`, elapsed, color });
+
+		let unrunSuites = 0;
 		for (const [name, result] of entries) {
-			if (result.outcome !== "passed") lines.push(`  ${suiteText(safeText(name), result, theme, now)}`);
-			if ("jobs" in result) for (const [job, value] of Object.entries(result.jobs)) {
-				if (value.outcome !== "passed") lines.push(`    ${suiteText(safeText(job), value, theme, now)}`);
+			const label = safeText(name);
+			const jobs = "jobs" in result ? Object.entries(result.jobs) : [];
+			if (result.outcome === "never") {
+				if (fresh) continue;
+				if (!jobs.length) { unrunSuites++; continue; }
 			}
+			const unrunJobs = jobs.filter(([, value]) => value.outcome === "never").length;
+			const jobCount = `${unrunJobs} ${unrunJobs === 1 ? "job" : "jobs"}`;
+			if (result.outcome === "never") {
+				const untouched = unrunJobs === jobs.length;
+				lines.push(theme.fg("muted", `  ○ ${label} (${jobCount}${untouched ? "," : ""} not run)`));
+				continue;
+			}
+			if (result.outcome !== "passed") lines.push(`  ${suiteText(label, result, theme, now)}`);
+			for (const [job, value] of jobs) {
+				if (value.outcome !== "passed" && value.outcome !== "never") lines.push(`    ${suiteText(safeText(job), value, theme, now)}`);
+			}
+			if (unrunJobs) lines.push(theme.fg("muted", `      ${jobCount} not run`));
 		}
+		if (unrunSuites) lines.push(theme.fg("muted", `    ${unrunSuites} ${unrunSuites === 1 ? "suite" : "suites"} not run`));
 	}
 	const github = status.github;
 	if (github) {

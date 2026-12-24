@@ -56,6 +56,54 @@ test('compact widget expands only attention-needed local results and hides idle 
   ]);
 });
 
+test('fresh worktrees show one compact local row while /pipeline shows all details', () => {
+  const { renderWidget, renderStatus } = load('pipeline/pi/widget.ts');
+  const never = { outcome: 'never' };
+  const status = { configured: true, suites: {
+    unit: never, checks: { ...never, jobs: { lint: never, build: never } },
+  } };
+
+  assert.deepEqual(compact(renderWidget(status, plain, 30, now)), ['○ Local 0/2 run']);
+  assert.deepEqual(Array.from(renderStatus(status, plain, 30, now)), [
+    '○ unit never', '○ checks never', '  ○ lint never', '  ○ build never',
+  ]);
+});
+
+test('mixed local status names actionable jobs and summarizes untouched work', () => {
+  const { renderWidget } = load('pipeline/pi/widget.ts');
+  const never = { outcome: 'never' };
+  const status = { configured: true, suites: {
+    unit: result('passed'), doc: never, smoke: never,
+    checks: { ...result('failed', 0), jobs: { lint: result('failed', 0), integration: never, build: result('passed'), e2e: never } },
+    typecheck: result('running', 0),
+    release: { ...never, jobs: { package: never, publish: never } },
+    quality: { ...never, jobs: { lint: result('passed'), audit: never } },
+  } };
+
+  assert.deepEqual(compact(renderWidget(status, plain, 42, now)), [
+    '✗ Local 1/7 just now',
+    '  ✗ checks just now',
+    '    ✗ lint just now',
+    '      2 jobs not run',
+    '  › typecheck running 0s',
+    '  ○ release (2 jobs, not run)',
+    '  ○ quality (1 job not run)',
+    '    2 suites not run',
+  ]);
+});
+
+test('a passed job in a partial suite ends the fresh-worktree state', () => {
+  const { renderWidget } = load('pipeline/pi/widget.ts');
+  const never = { outcome: 'never' };
+  const status = { configured: true, suites: {
+    checks: { ...never, jobs: { lint: result('passed'), integration: never } },
+  } };
+
+  assert.deepEqual(compact(renderWidget(status, plain, 42, now)), [
+    '○ Local 0/1 3m', '  ○ checks (1 job not run)',
+  ]);
+});
+
 test('compact remote progress hides completed jobs and preserves non-success conclusions', () => {
   const { renderWidget } = load('pipeline/pi/widget.ts');
   const workflow = { name: 'Tests', status: 'in_progress', jobs: [
@@ -345,7 +393,7 @@ test('TUI widget factory uses current theme and terminal width; non-UI sessions 
   const factory = widgets.at(-1); assert.equal(typeof factory, 'function');
   let colors = [];
   const component = factory({}, { fg: (color, text) => { colors.push(color); return text; } });
-  assert.match(component.render(80).join('\n'), /○ unit never/);
+  assert.deepEqual(compact(component.render(80)), ['○ Local 0/1 run']);
   assert.ok(colors.includes('muted'));
   assert.ok(component.render(10).every(line => require('@earendil-works/pi-tui').visibleWidth(line) <= 10));
   component.invalidate();

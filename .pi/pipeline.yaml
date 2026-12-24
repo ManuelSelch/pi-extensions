@@ -1,3 +1,7 @@
+prepare:
+  command: [npm, ci]
+  cwd: .
+  timeoutSeconds: 300
 suites:
   agent-defaults:
     command: [npm, test, --, agent-defaults]

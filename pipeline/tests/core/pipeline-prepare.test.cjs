@@ -167,8 +167,9 @@ test('tool schema exposes optional preparation, guidance, and visible blocking s
   const status = { configured: true, suites: { unit: { outcome: 'never', stale: false } },
     prepare: { outcome: 'failed', stale: false, startedAt: new Date().toISOString() } };
   const lines = renderWidget(status, { fg: (_color, text) => text }, 100);
-  assert.match(lines.join('\n'), /✗ prepare/);
-  assert.match(lines.join('\n'), /○ unit never/);
+  assert.deepEqual(Array.from(lines, line => line.trim().replace(/ {2,}/g, ' ')), [
+    '✗ Local 0/1 run', '✗ prepare just now',
+  ]);
 });
 
 test('preparation failure is a structured tool error with suites still blocked', async t => {
