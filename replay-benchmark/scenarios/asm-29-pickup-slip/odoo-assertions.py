@@ -75,7 +75,8 @@ class PickupSlipDriver:
                 headings = [" ".join(th.text_content().split()) for th in table.xpath("./thead//th")]
                 if "Bestellt" in headings and "Geliefert" in headings:
                     for row in table.xpath("./tbody/tr"):
-                        cells = row.xpath("./td")
+                        # A product may be a row header, not just a data cell.
+                        cells = row.xpath("./th | ./td")
                         if any(self.product.name in cell.text_content() for cell in cells):
                             matching.append(tuple(float(cells[headings.index(label)].text_content().split()[0])
                                                   for label in ("Bestellt", "Geliefert")))
