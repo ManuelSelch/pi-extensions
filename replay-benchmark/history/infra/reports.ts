@@ -23,7 +23,9 @@ export async function readHistory(root: string): Promise<History> {
         runs.push({
           ...report, id: dir.name, elapsedMs: agent?.elapsedMs ?? null,
           estimatedCostUsd: usage?.estimatedCostUsd ?? null, peakPromptTokens: usage?.peakPromptTokens ?? null,
-          turns: usage?.turns ?? null,
+          turns: usage?.turns ?? null, input: usage?.input ?? null,
+          cacheRead: usage?.cacheRead ?? null, cacheWrite: usage?.cacheWrite ?? null,
+          contextEdits: usage?.contextEdits ?? null, usageComplete: usage?.complete ?? null,
         });
       } finally {
         await handle.close();

@@ -33,7 +33,10 @@ class HistoryDriver {
   }
 
   async savePassedAttempt() {
-    await this.writeAttempt(join(this.results, "passed"), "passed", "2026-12-24T11:00:00Z", { elapsedMs: 2000 }, { estimatedCostUsd: 0.02, peakPromptTokens: 800, turns: 2 });
+    await this.writeAttempt(join(this.results, "passed"), "passed", "2026-12-24T11:00:00Z", { elapsedMs: 2000 }, {
+      estimatedCostUsd: 0.02, peakPromptTokens: 800, turns: 2,
+      input: 800, cacheRead: 1200, cacheWrite: 0, contextEdits: 0, complete: true,
+    });
   }
   async saveFailedAttempt() {
     await this.writeAttempt(join(this.results, "failed"), "agent_failed", "2026-12-24T12:00:00Z", { elapsedMs: 3, error: "secret" }, { estimatedCostUsd: null, peakPromptTokens: null, turns: 0 });
@@ -63,6 +66,9 @@ class HistoryDriver {
     assert.equal(skipped, 0);
     assert.deepEqual(runs.map(r => [r.id, r.outcome, r.estimatedCostUsd, r.peakPromptTokens, r.elapsedMs]), [
       ["failed", "agent_failed", null, null, 3], ["passed", "passed", 0.02, 800, 2000],
+    ]);
+    assert.deepEqual(runs.map(r => [r.input, r.cacheRead, r.cacheWrite, r.contextEdits, r.usageComplete]), [
+      [null, null, null, null, null], [800, 1200, 0, 0, true],
     ]);
     assert.ok(!JSON.stringify(runs).match(/private|secret|artifactDir/));
   }

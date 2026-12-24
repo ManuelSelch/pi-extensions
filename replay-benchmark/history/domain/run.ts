@@ -16,7 +16,11 @@ const core = z.object({
 
 export const reportSchema = core.extend({
   agent: z.object({ elapsedMs: metric }).optional(),
-  usage: z.object({ estimatedCostUsd: metric, peakPromptTokens: metric, turns: metric }).optional(),
+  usage: z.object({
+    estimatedCostUsd: metric, peakPromptTokens: metric, turns: metric,
+    input: metric.optional(), cacheRead: metric.optional(), cacheWrite: metric.optional(), contextEdits: metric.optional(),
+    complete: z.boolean().optional(),
+  }).optional(),
 });
 
 const publicRun = core.extend({
@@ -25,6 +29,11 @@ const publicRun = core.extend({
   estimatedCostUsd: metric,
   peakPromptTokens: metric,
   turns: metric,
+  input: metric,
+  cacheRead: metric,
+  cacheWrite: metric,
+  contextEdits: metric,
+  usageComplete: z.boolean().nullable(),
 });
 export const historySchema = z.object({ runs: z.array(publicRun), skipped: z.number().int().nonnegative() });
 export type History = z.infer<typeof historySchema>;

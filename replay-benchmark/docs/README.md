@@ -42,7 +42,7 @@ node replay-benchmark/history/cli.ts ../private-replay-results
 ```
 
 - Open [http://127.0.0.1:5185/](http://127.0.0.1:5185/). The optional second argument sets the port. Run benchmarks from the CLI as before; use **Refresh** to pick up completed attempts.
-- Filter by scenario and profile; switch the chart between wall time, estimated cost, and peak context. Select a row or chart point for attempt details and check outcomes. Missing metrics are not zero and are omitted from charts. Summaries use passed runs for medians; the chart shows up to 24 recent attempts for the selected filters.
+- Filter by scenario and profile; switch the chart between wall time, estimated cost, and peak context. Select a row or chart point for check outcomes, context edits, and input, cache-read and cache-write token totals. Missing metrics show as a dash in run details and are omitted from charts; a measured zero is shown as zero. Summaries use passed runs for medians; the chart shows up to 24 recent attempts for the selected filters.
 - The [history server](../history/server.ts) binds to loopback and reads only completed `result.json` reports from the configured directory. It projects metrics and check outcomes without serving stderr, transcripts, patches, or artifact paths. Unfinished runs without a final report are not listed. Unreadable reports are counted and skipped. There is no run-launching or file-writing endpoint.
 
 ## What is measured
