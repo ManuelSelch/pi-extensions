@@ -5,6 +5,7 @@
   "integration/jev-replay.test.cjs",
   "integration/native-boundary.test.cjs",
   "integration/replay-benchmark.test.cjs",
+  "integration/replay-history.test.cjs",
   "App/refresh.test.cjs",
   "App/session.test.cjs",
   "Infra/watch.test.cjs",

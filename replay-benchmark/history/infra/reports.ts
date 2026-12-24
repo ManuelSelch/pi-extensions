@@ -1,0 +1,37 @@
+import { constants } from "node:fs";
+import { lstat, open, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { reportSchema, type History } from "../domain/run.ts";
+
+export async function readHistory(root: string): Promise<History> {
+  const runs: History["runs"] = [];
+  let skipped = 0;
+  // A run directory exists before its final report is written.
+  for (const dir of await readdir(root, { withFileTypes: true })) {
+    if (!dir.isDirectory()) continue;
+    const file = join(root, dir.name, "result.json");
+    try {
+      if (!(await lstat(file)).isFile()) continue;
+      const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+      try {
+        const info = await handle.stat();
+        if (!info.isFile() || info.size > 512_000) {
+          skipped++;
+          continue;
+        }
+        const { agent, usage, ...report } = reportSchema.parse(JSON.parse(await handle.readFile("utf8")));
+        runs.push({
+          ...report, id: dir.name, elapsedMs: agent?.elapsedMs ?? null,
+          estimatedCostUsd: usage?.estimatedCostUsd ?? null, peakPromptTokens: usage?.peakPromptTokens ?? null,
+          turns: usage?.turns ?? null,
+        });
+      } finally {
+        await handle.close();
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") skipped++;
+    }
+  }
+  runs.sort((a, b) => Date.parse(b.recordedAt) - Date.parse(a.recordedAt) || a.id.localeCompare(b.id));
+  return { runs, skipped };
+}

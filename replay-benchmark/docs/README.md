@@ -33,6 +33,18 @@ node replay-benchmark/cli.ts path/to/scenario.json path/to/baseline.json path/to
 - Change only the profile for a candidate run. Use the same input fixture and independent checks. Verify that your checker rejects the untouched starting tree and accepts a known-good submission before comparing profiles.
 - Exit codes: `0` passed, `1` failed check or Pi run, `2` invalid invocation/configuration or runner error. Each started attempt writes a unique directory with `result.json`, Pi events and stderr, any saved session, and (after normal Pi completion) the patch and check logs. Keep these out of Git: they may contain task data, reasoning, credentials emitted by tools, or private code.
 
+## View local history
+
+```sh
+npm --prefix replay-benchmark/history/web ci
+npm --prefix replay-benchmark/history/web run build
+node replay-benchmark/history/cli.ts ../private-replay-results
+```
+
+- Open [http://127.0.0.1:5185/](http://127.0.0.1:5185/). The optional second argument sets the port. Run benchmarks from the CLI as before; use **Refresh** to pick up completed attempts.
+- Filter by scenario and profile; switch the chart between wall time, estimated cost, and peak context. Select a row or chart point for attempt details and check outcomes. Missing metrics are not zero and are omitted from charts. Summaries use passed runs for medians; the chart shows up to 24 recent attempts for the selected filters.
+- The [history server](../history/server.ts) binds to loopback and reads only completed `result.json` reports from the configured directory. It projects metrics and check outcomes without serving stderr, transcripts, patches, or artifact paths. Unfinished runs without a final report are not listed. Unreadable reports are counted and skipped. There is no run-launching or file-writing endpoint.
+
 ## What is measured
 
 - Fresh shallow checkout with no configured origin. The runner captures tracked changes and non-ignored new files as a binary-capable Git patch and applies it to a second checkout at the same commit. It grades the working-tree submission, not the agent's Git history or its working directory. No dependency setup or submodule checkout is implicit.

@@ -1,0 +1,82 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
+const { once } = require("node:events");
+
+class HistoryDriver {
+  static async start(t) {
+    const { createHistoryServer } = await import("../../../history/server.ts");
+    const dir = await fs.mkdtemp(join(tmpdir(), "pi-history-test-"));
+    t.after(() => fs.rm(dir, { recursive: true, force: true }));
+    const results = join(dir, "results");
+    const assets = join(dir, "web");
+    await fs.mkdir(results);
+    await fs.mkdir(assets);
+    await fs.writeFile(join(assets, "index.html"), "<h1>Replay runs</h1>");
+    const server = createHistoryServer({ results, assets });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    return new HistoryDriver(dir, results, `http://127.0.0.1:${server.address().port}`);
+  }
+
+  constructor(dir, results, url) { Object.assign(this, { dir, results, url }); }
+
+  async writeAttempt(where, outcome, recordedAt, agent, usage) {
+    await fs.mkdir(where);
+    await fs.writeFile(join(where, "result.json"), JSON.stringify({
+      scenario: "ext-1", profile: "baseline", recordedAt, outcome, agent, usage,
+      error: "/private/path/token", artifactDir: "/private/path", checks: [{ id: "acceptance", outcome: "passed", error: "secret" }],
+    }));
+    await fs.writeFile(join(where, "events.jsonl"), "private transcript");
+  }
+
+  async savePassedAttempt() {
+    await this.writeAttempt(join(this.results, "passed"), "passed", "2026-12-24T11:00:00Z", { elapsedMs: 2000 }, { estimatedCostUsd: 0.02, peakPromptTokens: 800, turns: 2 });
+  }
+  async saveFailedAttempt() {
+    await this.writeAttempt(join(this.results, "failed"), "agent_failed", "2026-12-24T12:00:00Z", { elapsedMs: 3, error: "secret" }, { estimatedCostUsd: null, peakPromptTokens: null, turns: 0 });
+  }
+  async saveIncompleteAttempt() { await fs.mkdir(join(this.results, "in-progress")); }
+  async saveUnreadableAttempt() {
+    const folder = join(this.results, "bad");
+    await fs.mkdir(folder);
+    await fs.writeFile(join(folder, "result.json"), "{bad");
+  }
+  async linkExternalAttempt() {
+    const outside = join(this.dir, "outside");
+    await this.writeAttempt(outside, "passed", "2026-12-24T13:00:00Z");
+    await fs.symlink(outside, join(this.results, "linked-directory"));
+    const folder = join(this.results, "linked-file");
+    await fs.mkdir(folder);
+    await fs.symlink(join(outside, "result.json"), join(folder, "result.json"));
+  }
+
+  async getHistory() {
+    const response = await fetch(`${this.url}/api/runs`);
+    assert.equal(response.status, 200);
+    return response.json();
+  }
+  async shouldListOnlyPublicMetrics() {
+    const { runs, skipped } = await this.getHistory();
+    assert.equal(skipped, 0);
+    assert.deepEqual(runs.map(r => [r.id, r.outcome, r.estimatedCostUsd, r.peakPromptTokens, r.elapsedMs]), [
+      ["failed", "agent_failed", null, null, 3], ["passed", "passed", 0.02, 800, 2000],
+    ]);
+    assert.ok(!JSON.stringify(runs).match(/private|secret|artifactDir/));
+  }
+  async shouldReportOneSkippedRecord() {
+    assert.deepEqual(await this.getHistory(), { runs: [], skipped: 1 });
+  }
+  async shouldOnlyServeDashboardAndReadOnlyHistory() {
+    const page = await fetch(this.url);
+    assert.match(await page.text(), /Replay runs/);
+    const logs = await fetch(`${this.url}/passed/events.jsonl`);
+    assert.equal(logs.status, 404);
+    const launch = await fetch(`${this.url}/api/runs`, { method: "POST" });
+    assert.equal(launch.status, 405);
+  }
+}
+
+module.exports = { HistoryDriver };

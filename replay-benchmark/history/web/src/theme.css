@@ -1,0 +1,18 @@
+@layer theme, base, mantine, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "@mantine/core/styles.layer.css" layer(mantine);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@theme {
+  --color-ink: #1b2940;
+  --color-muted: #586981;
+  --color-canvas: #f4f7fb;
+  --color-line: #e1e9f4;
+  --color-accent: #164cae;
+  --color-accent-wash: #eaf3ff;
+}
+
+@layer base {
+  body { margin: 0; background: var(--color-canvas); color: var(--color-ink); }
+  h1, h2, p { margin: 0; }
+}
