@@ -5,7 +5,7 @@
 
 ## Configure an attempt
 
-The [scenario catalogue](../scenarios/README.md) contains saved prompts, candidate commits, and grader specs for the first batch.
+The [scenario catalogue](../scenarios/README.md) includes the runnable [EXT-1 fixture](../scenarios/README.md#ext-1-opt-in-kaneo-workflow) and grader specs for future fixtures.
 
 In a **separate directory** from the target repository, put `scenario.json`, `prompt.md`, and your trusted checker. Example `scenario.json`:
 

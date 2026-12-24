@@ -1,6 +1,6 @@
 # Replay scenario catalogue
 
-- These are saved prompts and evaluator specs, **not runnable fixtures yet**. For each, add a local `scenario.json` and a trusted checker following the [runner guide](../docs/README.md). The checker and seed data must stay outside the agent checkout.
+- **EXT-1 is runnable.** The other four entries are saved prompts and evaluator specs; use the [runner guide](../docs/README.md) to add their manifests and independent checkers. Keep the checker and seed data outside the agent checkout.
 - Before measuring profiles, confirm the checker is red at the starting commit and green on the known implementation. Keep the approved prompt, checker version, and inputs fixed across compared runs. Do not mount this catalogue or the grader inside the agent environment when running held-out scenarios.
 
 ## First batch
@@ -8,9 +8,19 @@
 ### EXT-1: Opt-in Kaneo workflow
 
 - **Role:** Short calibration case; use a fake adapter and no task writes.
-- **Repository:** Pi extensions. **Candidate start:** `d2e1ac49f7ab896170e308e06287af5edeffb228`. **Known implementation:** `249664f52579ae2965d575b2d31ebc368126703b`.
-- **Input:** [Frozen prompt](ext-1-kaneo-workflow/prompt.md). Exercise one session with the workflow enabled and one without it.
-- **Pass:** The enabled session gets discovery guidance for explicitly assigned Kaneo tasks and guidance to surface unrelated findings without creating tasks. The disabled session receives no Kaneo workflow guidance. Assert no real service call.
+- **Repository:** Pi extensions. **Pinned start:** `d2e1ac49f7ab896170e308e06287af5edeffb228`. **Known implementation:** `249664f52579ae2965d575b2d31ebc368126703b`.
+- **Input:** [Prompt](ext-1-kaneo-workflow/prompt.md) and [fixture manifest](ext-1-kaneo-workflow/scenario.json). The [checker](ext-1-kaneo-workflow/check.mjs) imports the submitted workflow, installs its prompt as a disabled custom step in temporary settings, and drives the real session selection handler through a fake Pi boundary. It does not use a Kaneo connection or a model.
+- **Pass:** The enabled session receives task maintenance and discovery guidance without changing a separate disabled session. The checker rejects the starting commit and accepts the known implementation. This is a visible calibration case, not an anti-cheat holdout.
+- **Run from the extensions repository:** Have the normal development dependencies installed (`npm ci`), ensure the full start commit is available locally, and confirm the provider and model in the [example profile](ext-1-kaneo-workflow/baseline.example.json) are configured. This command makes real model calls:
+
+```sh
+node replay-benchmark/cli.ts \
+  replay-benchmark/scenarios/ext-1-kaneo-workflow/scenario.json \
+  replay-benchmark/scenarios/ext-1-kaneo-workflow/baseline.example.json \
+  ../private-replay-results
+```
+
+- **Grade only:** `node replay-benchmark/scenarios/ext-1-kaneo-workflow/check.mjs <path-to-historical-checkout>` uses no model and needs only the benchmark repository's installed dependencies.
 
 ### TIME-5: Combined report filters
 

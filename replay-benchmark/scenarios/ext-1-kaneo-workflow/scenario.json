@@ -1,0 +1,14 @@
+{
+  "id": "ext-1-kaneo-workflow",
+  "repository": "../../..",
+  "start": "d2e1ac49f7ab896170e308e06287af5edeffb228",
+  "prompt": "prompt.md",
+  "timeoutSeconds": 300,
+  "checks": [
+    {
+      "id": "workflow-behavior",
+      "command": ["node", "{fixtureDir}/check.mjs"],
+      "timeoutSeconds": 15
+    }
+  ]
+}
