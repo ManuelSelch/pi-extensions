@@ -5,6 +5,8 @@
 
 ## Configure an attempt
 
+The [scenario catalogue](../scenarios/README.md) contains saved prompts, candidate commits, and grader specs for the first batch.
+
 In a **separate directory** from the target repository, put `scenario.json`, `prompt.md`, and your trusted checker. Example `scenario.json`:
 
 ```json
