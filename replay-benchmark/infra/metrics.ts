@@ -1,4 +1,40 @@
 import { createReadStream } from "node:fs";
+import { readdir } from "node:fs/promises";
+import { join } from "node:path";
+
+async function* records(file: string) {
+  let pending = "";
+  for await (const chunk of createReadStream(file, { encoding: "utf8" })) {
+    const lines = (pending + chunk).split("\n");
+    pending = lines.pop()!;
+    for (const line of lines) if (line.trim()) yield { line, complete: true };
+  }
+  if (pending.trim()) yield { line: pending, complete: false };
+}
+
+export async function readContextEdits(sessions: string): Promise<number | null> {
+  try {
+    const files = (await readdir(sessions, { withFileTypes: true, recursive: true }))
+      .filter(file => file.isFile() && file.name.endsWith(".jsonl"));
+    if (!files.length) return null;
+    let count = 0;
+    for (const file of files) {
+      let header = false;
+      for await (const { line, complete } of records(join(file.parentPath, file.name))) {
+        if (!complete) return null;
+        const entry = JSON.parse(line);
+        if (!header && entry?.type !== "session") return null;
+        header = true;
+        if (entry?.type === "context_edit") count++;
+      }
+      if (!header) return null;
+    }
+    return count;
+  } catch {
+    // Missing or incomplete sessions should not make a code submission fail.
+    return null;
+  }
+}
 
 const counters = ["input", "output", "cacheRead", "cacheWrite"] as const;
 const isNumber = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0;
@@ -48,13 +84,10 @@ export async function readMetrics(file: string) {
     else estimatedCostUsd += usage.cost.total;
   }
 
-  let pending = "";
-  for await (const chunk of createReadStream(file, { encoding: "utf8" })) {
-    const lines = (pending + chunk).split("\n");
-    pending = lines.pop()!;
-    for (const line of lines) record(line);
+  for await (const { line, complete } of records(file)) {
+    if (complete) record(line);
+    else invalidRecords++; // Pi records are LF-terminated.
   }
-  if (pending.trim()) invalidRecords++; // Pi records are LF-terminated.
 
   const complete = settled && stopReason === "stop" && invalidRecords === 0;
   return {

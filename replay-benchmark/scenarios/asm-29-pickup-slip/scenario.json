@@ -1,0 +1,11 @@
+{
+  "id": "asm-29-pickup-slip",
+  "repository": "../../../../../../Documents/K_Kunden/K17_ASM/asm_warehouse",
+  "start": "8904e508650aa3e40cc00e9b7632622f8feb48a3",
+  "prompt": "prompt.md",
+  "timeoutSeconds": 1200,
+  "checks": [
+    { "id": "pickup-client", "command": ["node", "{fixtureDir}/check-client.mjs"], "timeoutSeconds": 30 },
+    { "id": "odoo-stock-invariants", "command": ["python3", "{fixtureDir}/check-odoo.py"], "timeoutSeconds": 720 }
+  ]
+}

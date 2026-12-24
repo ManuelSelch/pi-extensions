@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { profileSchema, scenarioSchema } from "../domain/config.ts";
 import { checkout, execute, git } from "../infra/process.ts";
-import { readMetrics } from "../infra/metrics.ts";
+import { readContextEdits, readMetrics } from "../infra/metrics.ts";
 
 const json = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
 
@@ -26,6 +26,7 @@ export async function replay(scenarioFile: string, profileFile: string, resultsD
   const work = join(scratch, "agent");
   const grading = join(scratch, "grading");
   const events = join(artifactDir, "events.jsonl");
+  const sessions = join(artifactDir, "sessions");
   const patch = join(artifactDir, "submission.patch");
   const result = {
     scenario: scenario.id, profile: profile.id, start: scenario.start, artifactDir,
@@ -33,7 +34,7 @@ export async function replay(scenarioFile: string, profileFile: string, resultsD
     outcome: "runner_error",
     error: undefined as string | undefined,
     agent: undefined as Awaited<ReturnType<typeof execute>> | undefined,
-    usage: undefined as Awaited<ReturnType<typeof readMetrics>>["usage"] | undefined,
+    usage: undefined as (Awaited<ReturnType<typeof readMetrics>>["usage"] & { contextEdits: number | null }) | undefined,
     checks: [] as Array<Awaited<ReturnType<typeof execute>> & { id: string; outcome: string }>,
   };
 
@@ -41,13 +42,14 @@ export async function replay(scenarioFile: string, profileFile: string, resultsD
     checkout(work, repository, scenario.start);
     const command = profile.command.map(arg => arg.replaceAll("{profileDir}", () => profileDir));
     result.agent = await execute(
-      [command[0], ...command.slice(1), "--mode", "json", "--session-dir", join(artifactDir, "sessions"), "--", prompt],
+      [command[0], ...command.slice(1), "--mode", "json", "--session-dir", sessions, "--", prompt],
       work, events, join(artifactDir, "agent.stderr.log"), scenario.timeoutSeconds,
     );
     const metrics = await readMetrics(events);
     const completed = !result.agent.timedOut && result.agent.exitCode === 0 &&
       metrics.invalidRecords === 0 && metrics.settled && metrics.stopReason === "stop";
-    result.usage = completed ? metrics.usage : { ...metrics.usage, complete: false, estimatedCostUsd: null };
+    const usage = { ...metrics.usage, contextEdits: await readContextEdits(sessions) };
+    result.usage = completed ? usage : { ...usage, complete: false, estimatedCostUsd: null };
     if (!completed) {
       result.outcome = result.agent.timedOut ? "agent_timeout" : "agent_failed";
       result.error = result.agent.error ?? (!result.agent.timedOut

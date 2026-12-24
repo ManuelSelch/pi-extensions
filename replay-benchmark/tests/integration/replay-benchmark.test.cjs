@@ -58,6 +58,11 @@ test('grades the submitted patch from the pinned commit without touching the sou
     fs.writeFileSync('value.txt', 'fixed\\n');
     fs.writeFileSync('added.txt', 'new file');
     fs.mkdirSync('.git/scratch');
+    const path = require('node:path');
+    const sessionDir = path.join(process.argv[process.argv.indexOf('--session-dir') + 1], 'test-project');
+    fs.mkdirSync(sessionDir, { recursive: true });
+    const entries = [{type: 'session'}, {type: 'context_edit'}, {type: 'message'}, {type: 'context_edit'}];
+    fs.writeFileSync(path.join(sessionDir, 'session.jsonl'), entries.map(entry => JSON.stringify(entry)).join('\\n') + '\\n');
     ${completion}
   `);
 
@@ -68,6 +73,7 @@ test('grades the submitted patch from the pinned commit without touching the sou
   assert.equal(result.checks[0].outcome, 'passed');
   assert.equal(result.usage.estimatedCostUsd, 0.02);
   assert.equal(result.usage.peakPromptTokens, 35);
+  assert.equal(result.usage.contextEdits, 2);
   assert.match(fs.readFileSync(path.join(result.artifactDir, 'submission.patch'), 'utf8'), /added\.txt/);
   assert.ok(fs.existsSync(path.join(result.artifactDir, 'result.json')));
   assert.ok(fs.existsSync(path.join(result.artifactDir, 'events.jsonl')));

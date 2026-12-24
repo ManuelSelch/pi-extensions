@@ -5,7 +5,7 @@
 
 ## Configure an attempt
 
-The [scenario catalogue](../scenarios/README.md) includes the runnable [EXT-1 fixture](../scenarios/README.md#ext-1-opt-in-kaneo-workflow) and grader specs for future fixtures.
+The [scenario catalogue](../scenarios/README.md) includes the runnable EXT-1 and ASM-29 fixtures and grader specs for future fixtures.
 
 In a **separate directory** from the target repository, put `scenario.json`, `prompt.md`, and your trusted checker. Example `scenario.json`:
 
@@ -49,7 +49,7 @@ node replay-benchmark/history/cli.ts ../private-replay-results
 
 - Fresh shallow checkout with no configured origin. The runner captures tracked changes and non-ignored new files as a binary-capable Git patch and applies it to a second checkout at the same commit. It grades the working-tree submission, not the agent's Git history or its working directory. No dependency setup or submodule checkout is implicit.
 - Agent wall time excludes checkout and grading; checks have their own time limits. Timeouts kill the subprocess group, not deliberately detached processes.
-- Input, output, cache tokens, and estimated USD come from Pi's completed assistant messages and successful compactions with reported usage. Peak prompt tokens is the largest reported input plus cached input, not a tokenization of the next request. Cost is an estimate, not a bill; it is null on failed/incomplete runs, missing usage, or a zero reported price with nonzero tokens. Unreported provider work and external tool services are not priced.
+- Input, output, cache tokens, and estimated USD come from Pi's completed assistant messages and successful compactions with reported usage. Peak prompt tokens is the largest reported input plus cached input, not a tokenization of the next request. Cost is an estimate, not a bill; it is null on failed/incomplete runs, missing usage, or a zero reported price with nonzero tokens. Unreported provider work and external tool services are not priced. `usage.contextEdits` counts persisted Pi `context_edit` entries from this attempt's saved sessions (including any Pi recovery edits); it is null if the session is missing or unreadable.
 - This is a local benchmark for trusted repos, profiles, and checkers, **not an anti-cheat sandbox**. Processes inherit the caller's permissions, environment and network access. The checkout separation prevents accidental contamination, not deliberate tampering. Use a disposable VM or container and a separately protected grader for untrusted runs or hidden tests.
 
 - First slice: one prompt and one attempt per invocation. Repetition, comparison reports, and scripted follow-ups are not built in.

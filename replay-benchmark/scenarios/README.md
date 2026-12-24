@@ -1,6 +1,6 @@
 # Replay scenario catalogue
 
-- **EXT-1 is runnable.** The other four entries are saved prompts and evaluator specs; use the [runner guide](../docs/README.md) to add their manifests and independent checkers. Keep the checker and seed data outside the agent checkout.
+- **EXT-1 and ASM-29 are runnable.** The other entries are saved prompts and evaluator specs; use the [runner guide](../docs/README.md) to add their manifests and independent checkers. Keep the checker and seed data outside the agent checkout.
 - Before measuring profiles, confirm the checker is red at the starting commit and green on the known implementation. Keep the approved prompt, checker version, and inputs fixed across compared runs. Do not mount this catalogue or the grader inside the agent environment when running held-out scenarios.
 
 ## First batch
@@ -33,10 +33,22 @@ node replay-benchmark/cli.ts \
 ### ASM-29: Print a booked pickup without changing stock
 
 - **Role:** Medium Odoo case with a clear side-effect invariant; no physical printer.
-- **Repository:** asm_warehouse. **Candidate start:** `8904e508650aa3e40cc00e9b7632622f8feb48a3`. **Known implementation:** `e99e3d823afaf46055f476e12bdfbdc4e7c651fc`.
-- **Input:** [Frozen prompt](asm-29-pickup-slip/prompt.md). In a disposable database, prepare a commission and book part of its pickup before invoking the report.
-- **Pass:** Two print requests for the same booking produce the same ordered and delivered quantities, tied to the booked pickup rather than the open remainder. Compare report data, not PDF bytes. Verify the pickup count, stock movement state, backorders and commission completion are unchanged by printing or cancelling preview.
-- **Held-out variants:** Vary requested and delivered quantities and exercise a commission with two distinct confirmed pickups.
+- **Repository:** asm_warehouse. **Pinned start:** `8904e508650aa3e40cc00e9b7632622f8feb48a3`. **Known implementation:** `e99e3d823afaf46055f476e12bdfbdc4e7c651fc`.
+- **Input:** [Prompt](asm-29-pickup-slip/prompt.md) and [fixture manifest](asm-29-pickup-slip/scenario.json). The manifest points to the local ASM checkout; update `repository` in your local copy if your checkout lives elsewhere.
+- **Checks:** The [client checker](asm-29-pickup-slip/check-client.mjs) drives a submitted controller and preview adapter with fake UI services. The [Odoo grader](asm-29-pickup-slip/check-odoo.py) renders the actual submitted report twice for each of two synthetic pickups and checks that original quantities, stock, moves and backorders are preserved. No browser, printer, live Odoo, or Addison is used. Physical print-dialog behavior is not covered.
+- **Prerequisites:** Local Docker, Python 3 and curl. The grader uses pinned Odoo/PostgreSQL images and downloads a pinned OCA dependency. Start Docker and check `docker info` before launching paid runs; grading happens after the model finishes. Containers publish no ports, mount only the submitted addon and fixture dependency, and use an internal Docker network.
+- **Run both existing profiles:**
+
+```sh
+for profile in normal-pi normal-pi-palimpsest; do
+  node replay-benchmark/cli.ts \
+    replay-benchmark/scenarios/asm-29-pickup-slip/scenario.json \
+    "../private-replay-results/$profile.json" \
+    ../private-replay-results
+done
+```
+
+- **Compare:** Read `usage.contextEdits`, `input`, `cacheRead`, and `cacheWrite` in each `result.json` alongside the dashboard. A context edit count alone does not establish savings or which extension caused each edit. This remains a single-prompt benchmark; follow-ups are a separate future comparison.
 
 ## Later batch
 
