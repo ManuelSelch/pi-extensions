@@ -44,7 +44,8 @@ async function createGuidesDriver(t) {
    assert.equal(branch.at(-1).customType,'guides-session');
    const {createNativeDriver}=require('./native-driver.cjs');
    const native=await createNativeDriver(t);
-   const sdk=process.env.PI_GUIDES_SDK_ENTRIES?.split(path.delimiter)[0] ?? path.resolve(__dirname,'../../../../../git/pi-chat/node_modules/@earendil-works/pi-coding-agent/dist/index.js');
+   const sdk=process.env.PI_GUIDES_SDK_ENTRIES?.split(path.delimiter)[0]
+    ?? path.resolve(__dirname,'../../../../node_modules/@earendil-works/pi-coding-agent/dist/index.js');
    await native.runNativeSession(sdk);
    native.thenNativeGuidesWorks();
   },
