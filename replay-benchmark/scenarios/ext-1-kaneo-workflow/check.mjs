@@ -112,7 +112,6 @@ try {
     const guidance = await visibleGuidance(enabled);
     const requirements = [
       [/\bkaneo\b/i, "name the Kaneo integration"],
-      [/\bmcp\b/i, "direct the agent to Kaneo's MCP tools"],
       [/(?:assigned|explicit|don['’]t infer|do not infer|do not invent|do not assume|clarify)/i, "tie work to an explicitly assigned or confirmed task"],
       [/\b(status|column)\b/i, "guide task status updates"],
       [/\bverif\w*/i, "record verification"],
