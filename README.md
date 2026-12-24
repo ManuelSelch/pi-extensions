@@ -8,7 +8,7 @@ The [Claude Code marketplace](.claude-plugin/marketplace.json) lists compatible 
 
 ## Benchmark tools
 
-- [Replay benchmark](docs/replay-benchmark/README.md): run a Pi profile against a commit-pinned coding scenario and grade the submitted patch independently.
+- [Replay benchmark](replay-benchmark/docs/README.md): run a Pi profile against a commit-pinned coding scenario and grade the submitted patch independently.
 
 ## Active extensions
 
