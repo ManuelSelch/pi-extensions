@@ -14,7 +14,10 @@ if (!folder || extra.length || !Number.isInteger(port) || port < 1024 || port > 
   console.error("Build the dashboard first: npm --prefix replay-benchmark/history/web run build");
   process.exitCode = 2;
 } else {
-  const server = createHistoryServer({ assets, results: resolve(folder) });
+  const server = createHistoryServer({
+    assets, results: resolve(folder),
+    piChat: { host: process.env.PI_CHAT_HOST, port: process.env.PI_CHAT_PORT },
+  });
   server.on("error", error => { console.error(error.message); process.exitCode = 2; });
   let stopping = false;
   function stop() {

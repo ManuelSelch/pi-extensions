@@ -34,6 +34,19 @@ test("serves the dashboard but does not expose logs or allow launches", async ()
   await history.shouldOnlyServeDashboardAndReadOnlyHistory();
 });
 
+test("allows only the configured loopback Pi Chat origin to frame the dashboard", async () => {
+  assert.equal(await history.frameAncestors(), "'none'");
+
+  await history.restart({ host: "127.0.0.1", port: "8788" });
+  assert.equal(await history.frameAncestors(), "http://127.0.0.1:8788");
+  await history.shouldRejectWritesFrom("http://127.0.0.1:8788");
+
+  await history.restart({ host: "example.test", port: "8788" });
+  assert.equal(await history.frameAncestors(), "'none'");
+  await history.restart({ host: "localhost", port: "8788; default-src *" });
+  assert.equal(await history.frameAncestors(), "'none'");
+});
+
 test('runs reviewed saved inputs and repeats the resolved comparison', async () => {
   const bench = await ComparisonDriver.prepare(history);
   const { id } = await bench.launch();

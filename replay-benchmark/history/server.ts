@@ -10,12 +10,18 @@ const media: Record<string, string> = {
   ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml",
 };
 
-export function createHistoryServer({ results, assets }: { results: string; assets: string }) {
+export function createHistoryServer({ results, assets, piChat }: {
+  results: string; assets: string; piChat?: { host?: string; port?: string };
+}) {
+  const { host: chatHost, port: chatPort } = piChat ?? {};
+  const frameAncestor = (chatHost === "127.0.0.1" || chatHost === "localhost") &&
+    chatPort && /^[1-9][0-9]{0,4}$/.test(chatPort) && Number(chatPort) <= 65535
+    ? `http://${chatHost}:${chatPort}` : "'none'";
   const comparisons = createComparisons(results);
   const server = createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'");
+    res.setHeader("Content-Security-Policy", `default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors ${frameAncestor}; base-uri 'none'`);
     const host = req.headers.host;
     const port = req.socket.localPort;
     if ((host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) || (req.headers.origin && req.headers.origin !== `http://${host}`)) {

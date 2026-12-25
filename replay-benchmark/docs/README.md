@@ -46,6 +46,7 @@ node replay-benchmark/history/cli.ts ../private-replay-results
 ```
 
 - Open [http://127.0.0.1:5185/](http://127.0.0.1:5185/). The optional second CLI argument sets the port.
+- The Pi Chat preview can embed the dashboard when the server is started with Pi Chat’s `PI_CHAT_HOST` and `PI_CHAT_PORT`. Only that exact loopback origin can frame it; without a valid local configuration, use the direct link. Embedding doesn’t grant the parent access to comparison endpoints.
 - Use [Run comparison](comparisons.md) for Dispatch. In **History**, use **Refresh** to pick up finished attempts from the CLI.
 - Filter by scenario and profile. The chart selector includes wall time, estimated cost, peak context and total prompt tokens. Select a row or chart point for the run details and token breakdown. These metrics cover the entire attempt, including any warmup; use the Codex `comparison.json` for warmup-excluded values.
 - Missing metrics show as a dash in run details and are omitted from charts; a measured zero is shown as zero. For saved reports with complete input/cache counters, total prompt tokens can be calculated even if the new fields were not recorded. Summaries use passed runs for medians; the chart shows up to 24 recent attempts for the selected filters.

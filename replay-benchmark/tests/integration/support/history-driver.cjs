@@ -33,10 +33,10 @@ class HistoryDriver {
     if (this.server.listening) await new Promise(resolve => this.server.close(resolve));
   }
 
-  async restart() {
+  async restart(piChat) {
     await this.close();
     const { createHistoryServer } = await import("../../../history/server.ts");
-    this.server = createHistoryServer({ results: this.results, assets: this.assets });
+    this.server = createHistoryServer({ results: this.results, assets: this.assets, piChat });
     this.server.listen(0, "127.0.0.1");
     await once(this.server, "listening");
     this.url = `http://127.0.0.1:${this.server.address().port}`;
@@ -113,6 +113,21 @@ class HistoryDriver {
   async shouldReportOneSkippedRecord() {
     assert.deepEqual(await this.getHistory(), { runs: [], skipped: 1 });
   }
+  async frameAncestors() {
+    const page = await fetch(this.url);
+    assert.equal(page.status, 200);
+    return page.headers.get("content-security-policy")?.match(/(?:^|; )frame-ancestors ([^;]+)/)?.[1];
+  }
+
+  async shouldRejectWritesFrom(origin) {
+    const response = await fetch(`${this.url}/api/comparisons`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json" },
+      body: "{}",
+    });
+    assert.equal(response.status, 403);
+  }
+
   async shouldOnlyServeDashboardAndReadOnlyHistory() {
     const page = await fetch(this.url);
     assert.match(await page.text(), /Replay runs/);
