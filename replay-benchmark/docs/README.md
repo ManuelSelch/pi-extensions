@@ -50,6 +50,7 @@ node replay-benchmark/history/cli.ts ../private-replay-results
 - Use [Run comparison](comparisons.md) for Dispatch. In **History**, use **Refresh** to pick up finished attempts from the CLI.
 - Filter by scenario and profile. The chart selector includes wall time, estimated cost, peak context and total prompt tokens. Select a row or chart point for the run details and token breakdown. These metrics cover the entire attempt, including any warmup; use the Codex `comparison.json` for warmup-excluded values.
 - Missing metrics show as a dash in run details and are omitted from charts; a measured zero is shown as zero. For saved reports with complete input/cache counters, total prompt tokens can be calculated even if the new fields were not recorded. Summaries use passed runs for medians; the chart shows up to 24 recent attempts for the selected filters.
+- Run details show the profile name saved with the comparison, not the current catalog name. Runs without a saved name show their profile ID.
 - The [dashboard server](../history/server.ts) binds to loopback and projects the public metrics and outcomes from completed `result.json` reports. Unfinished attempts without a final report are not listed; unreadable reports are counted and skipped. Stderr, transcripts, patches, raw snapshots and artifact paths aren’t served.
 
 ## What is measured

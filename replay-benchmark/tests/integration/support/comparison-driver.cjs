@@ -38,7 +38,8 @@ class ComparisonDriver {
     const profiles = [];
     for (const [id, mode] of [['baseline', 'ok'], ['candidate', 'bad'], ['broken', 'broken']]) {
       const file = await config(id, { id, command: [process.execPath, agent, mode] });
-      profiles.push({ file, name: id, settings: { Model: 'Fixture', Policy: mode }, dependencies: [agent], env: {} });
+      const name = { baseline: 'Fixture baseline', candidate: 'Fixture pruning', broken: 'Broken fixture' }[id];
+      profiles.push({ file, name, settings: { Model: 'Fixture', Policy: mode }, dependencies: [agent], env: {} });
     }
     driver.catalogFile = join(history.results, '.replay-comparison-catalog.json');
     await writeFile(driver.catalogFile, JSON.stringify({ scenarios, profiles }));

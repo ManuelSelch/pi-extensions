@@ -8,7 +8,9 @@ const count = (value: number | null) => value === null ? "—" : integer.format(
 
 export function RunDetails({ run, close }: { run?: Run; close: () => void }) {
   const fields: [string, string][] = run ? [
-    ["Scenario", run.scenario], ["Profile", run.profile], ["Started", timestamp(run)],
+    ["Scenario", run.scenario],
+    run.profileName ? ["Profile", run.profileName] : ["Profile ID", run.profile],
+    ["Started", timestamp(run)],
     ["Wall time", format("elapsedMs", run.elapsedMs)], ["Estimated cost", format("estimatedCostUsd", run.estimatedCostUsd)],
     ["Peak context", format("peakPromptTokens", run.peakPromptTokens)],
     ["Total prompt tokens", format("totalPromptTokens", run.totalPromptTokens)],

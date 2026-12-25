@@ -26,6 +26,7 @@ export const reportSchema = core.extend({
 
 const publicRun = core.extend({
   id: z.string().min(1).max(255),
+  profileName: z.string().min(1).max(300).nullable(),
   elapsedMs: metric,
   estimatedCostUsd: metric,
   peakPromptTokens: metric,
