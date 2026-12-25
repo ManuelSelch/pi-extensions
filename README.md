@@ -33,6 +33,7 @@ The [Claude Code marketplace](.claude-plugin/marketplace.json) lists compatible 
 | [quiz/index.ts](quiz/index.ts) | `quiz` — one multiple-choice check and written reasoning, using native select/editor dialogs. See [usage](docs/quiz/README.md). |
 | [readonly-mode/index.ts](readonly-mode/index.ts) | `/readonly` — block write/edit tools and destructive bash. |
 | [todo/index.ts](todo/index.ts) | `todo`, `/todos` — session task tracking. |
+| [tool-output/index.ts](tool-output/index.ts) | Cap top-level codemode text previews at 8 KiB; save larger text results to a private temp file. Nested tool results, images, normal reads, and past session turns are unchanged. |
 | [learning-plan/index.ts](learning-plan/index.ts) | `learning_plan`, `/learning-plan` — session learning milestones and assessment evidence. See [usage](docs/learning-plan/README.md). |
 | [pi-guides/index.ts](pi-guides/index.ts) | `/guides project`, `/guides global` — select built-in and custom guides and native skills. See [usage](docs/guides/README.md). |
 

@@ -1,6 +1,6 @@
 import { Type } from "typebox";
 import { withFileMutationQueue, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Pipeline, projectRoot, type Confirm, type RunResult, type PipelineStatus, type RunOptions } from "../core/pipeline.ts";
+import { Pipeline, projectRoot, type Confirm, type RunResult, type PipelineStatus, type RunOptions, type SuiteStatus } from "../core/pipeline.ts";
 import { PipelineMonitor } from "../core/monitor.ts";
 import { renderWidget, renderStatus } from "./widget.ts";
 import { PipelineStatusReader } from "../core/api.ts";
@@ -34,6 +34,36 @@ const response = (data: unknown, isError = false) => {
 	return { content: [{ type: "text" as const, text: text.length > 24000 ? `${text.slice(0, 24000)}\n[Truncated; use pipeline_status for details. Full output is in the reported log files.]` : text }], details: data, isError };
 };
 const failed = (results: RunResult[]) => results.some(result => result.outcome !== "passed");
+function withoutOutput<T extends { output: string }>({ output: _output, ...rest }: T) {
+	return rest;
+}
+function compactSuite(status: SuiteStatus) {
+	if ("jobs" in status) {
+		const { jobs, ...suite } = status;
+		return { ...("output" in suite ? withoutOutput(suite) : suite), jobs: Object.fromEntries(
+			Object.entries(jobs).map(([name, job]) => [name, "output" in job ? withoutOutput(job) : job]),
+		) };
+	}
+	return "output" in status ? withoutOutput(status) : status;
+}
+function runResponse(results: RunResult[]) {
+	const report = results.map(result => {
+		const name = result.job ? `${result.suite}/${result.job}` : result.suite;
+		const termination = result.exitCode !== null ? `, exit ${result.exitCode}` : result.signal ? `, ${result.signal}` : "";
+		return `${name}: ${result.outcome} (${result.durationMs}ms${termination})\n  Log: ${result.logPath}`;
+	}).join("\n");
+	let remaining = 4096;
+	const excerpts = results.flatMap(result => {
+		if (result.outcome === "passed" || !result.output.trim() || remaining <= 0) return [];
+		const output = result.output.trimEnd();
+		const size = Math.min(1024, remaining);
+		remaining -= Math.min(size, output.length);
+		const name = result.job ? `${result.suite}/${result.job}` : result.suite;
+		return [`${name} (end of output):\n${output.length > size ? "[Earlier output omitted]\n" : ""}${output.slice(-size)}`];
+	});
+	const text = [report || "Pipeline cancelled before execution.", ...excerpts].join("\n\n");
+	return { content: [{ type: "text" as const, text }], details: results.map(withoutOutput), isError: failed(results) };
+}
 const summary = (results: RunResult[]) => results.length ? results.map(r => `${r.suite}${r.job ? `/${r.job}` : ""}: ${r.outcome} (${r.durationMs}ms)`).join("\n") : "Pipeline cancelled before execution.";
 
 export default function pipelineExtension(pi: ExtensionAPI): void {
@@ -99,14 +129,19 @@ export default function pipelineExtension(pi: ExtensionAPI): void {
 		parameters: selectionSchema,
 		async execute(_id, params, signal, _update, ctx) {
 			const results = await start(await pipeline(ctx), ctx, params.suite ?? "all", signal);
-			return response(results, failed(results));
+			return runResponse(results);
 		},
 	});
 	pi.registerTool({
 		name: "pipeline_status", label: "Pipeline status",
 		description: "Read local pipeline config, suite freshness and latest GitHub Actions runs for the current branch. Read-only; does not execute tests.",
 		parameters: Type.Object({}),
-		async execute(_id, _params, _signal, _update, ctx) { return response(await status(await pipeline(ctx))); },
+		async execute(_id, _params, _signal, _update, ctx) {
+			const data = await status(await pipeline(ctx));
+			return response({ ...data, ...(data.prepare ? { prepare: compactSuite(data.prepare) } : {}),
+				suites: Object.fromEntries(Object.entries(data.suites).map(([name, suite]) => [name, compactSuite(suite)])),
+			});
+		},
 	});
 	pi.registerTool({
 		name: "pipeline_wait", label: "Wait for GitHub Actions",

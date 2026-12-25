@@ -7,7 +7,7 @@ const execFile = promisify(require('node:child_process').execFile);
 const root = path.resolve(__dirname, '../../..');
 const modules = ['agent-defaults', 'ask-user', 'calendar', 'claude-limits', 'claude-rules', 'context-badge', 'extension-manager',
   'git-status', 'handoff', 'learning-plan', 'manual-updates', 'minimal-tui', 'model-filter', 'pi-open', 'pipeline',
-  'pr-babysit', 'preview', 'quiz', 'readonly-mode', 'todo', 'pi-guides'];
+  'pr-babysit', 'preview', 'quiz', 'readonly-mode', 'todo', 'tool-output', 'pi-guides'];
 const disabled = ['agentic-flow', 'claude-auth', 'dot-clean', 'pdf', 'session-cleanup', 'thinking-toggle'];
 const commands = ['defaults', 'extensions', 'handoff', 'learning-plan', 'models-add', 'models-filter', 'models-remove',
   'open', 'pipeline', 'pr-babysit', 'preview', 'projects', 'readonly', 'todos', 'update', 'guides'];
@@ -62,6 +62,7 @@ function createLayoutDriver(t) {
     thenExpectedRegistrations() {
       assert.deepEqual(registrations.commands.sort(), commands.sort());
       assert.deepEqual(registrations.tools.sort(), tools.sort());
+      assert.deepEqual(registrations.handlers['tool-output/index.ts'], ['tool_result']);
       for (const name of ['context-badge/index.ts', 'git-status/index.ts', 'preview/index.ts', 'pipeline/index.ts']) {
         assert.ok(registrations.handlers[name].includes('session_start'), name);
       }

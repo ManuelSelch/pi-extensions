@@ -1,4 +1,5 @@
 [
+  "integration/codemode-output.test.cjs",
   "integration/continuation.test.cjs",
   "integration/jev-observation.test.cjs",
   "integration/jev-provider.test.cjs",

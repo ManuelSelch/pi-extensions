@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const { readFile } = require('node:fs/promises');
 const { fixture, config, waitFor } = require('../pipeline-helpers.cjs');
 
 test('Pi discovers the pipeline directory entry point', async t => {
@@ -36,6 +37,39 @@ test('slash command runs all jobs of the selected suite only', async t => {
   assert.equal(status.details.suites.web.jobs.lint.outcome, 'passed');
   assert.equal(status.details.suites.web.jobs.test.outcome, 'passed');
   assert.equal(status.details.suites.server.jobs.test.outcome, 'never');
+});
+
+test('pipeline shows failure evidence and every log path without returning successful command output', async t => {
+  const f = await fixture(t);
+  const before = process.env.PI_CODING_AGENT_DIR; process.env.PI_CODING_AGENT_DIR = f.cache;
+  t.after(() => { if (before === undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR = before; });
+  const { loadExtensions } = await import('../../../node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/loader.js');
+  const loaded = await loadExtensions([path.resolve(__dirname, '../..', 'index.ts')], f.root);
+  const ctx = { cwd: f.root, hasUI: true, ui: { confirm: async () => true } };
+  const invoke = (tool, args) => loaded.extensions[0].tools.get(tool).definition.execute(tool, args, undefined, undefined, ctx);
+  const command = script => ({ command: [process.execPath, '-e', script] });
+  await invoke('pipeline_configure', { config: { suites: { unit: { jobs: {
+    first: command(`console.log('SUCCESS-NOISE-'.repeat(1600))`),
+    second: command(`console.log('FAILURE-NOISE-'.repeat(2000)); console.error('AssertionError: expected 6, received 5'); process.exitCode = 3`),
+  } } } } });
+
+  const run = await invoke('pipeline_run', { suite: 'unit' });
+  const status = await invoke('pipeline_status', {});
+
+  assert.equal(run.isError, true);
+  const result = run.content[0].text;
+  assert.ok(result.length < 3500);
+  assert.match(result, /unit\/first: passed/);
+  assert.match(result, /unit\/second: failed .*exit 3/);
+  assert.match(result, /AssertionError: expected 6, received 5/);
+  assert.doesNotMatch(result, /SUCCESS-NOISE/);
+  const unitStatus = JSON.parse(status.content[0].text).suites.unit;
+  assert.ok([unitStatus, ...Object.values(unitStatus.jobs)].every(step => !Object.hasOwn(step, 'output')));
+  assert.ok(run.details.every(step => !Object.hasOwn(step, 'output')));
+  for (const step of run.details) {
+    assert.ok(result.includes(step.logPath));
+    assert.match(await readFile(step.logPath, 'utf8'), /NOISE/);
+  }
 });
 
 test('real Pi loader integrates config approval, hidden/populated widgets and silent after-agent execution', async t => {
