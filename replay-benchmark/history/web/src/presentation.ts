@@ -38,4 +38,6 @@ export function median(values: (number | null)[]) {
 }
 
 const palette = ["#60728b", "#2464d1", "#138277", "#ac622d", "#8e62aa", "#a04760"];
-export const seriesColor = (index: number) => palette[index % palette.length];
+export const seriesColor = (index: number) => palette[index] ?? (index < 0
+  ? palette[0]
+  : `hsl(${Math.round(index * 137.508) % 360} 58% ${index % 2 ? 31 : 48}%)`);

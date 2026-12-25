@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Alert, Button, Select } from "@mantine/core";
 import { IconAlertCircle, IconCircleCheck, IconClock, IconCoin, IconRefresh } from "@tabler/icons-react";
 import { historySchema, type History } from "../../domain/run";
+import { buildHistoryView } from "../../domain/history-view";
 import { RunChart } from "./RunChart";
 import { RunDetails } from "./RunDetails";
 import { RunTable } from "./RunTable";
@@ -12,7 +13,7 @@ export function HistoryScreen({ refreshToken, beforeRuns }: { refreshToken: numb
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
-  const [scenario, setScenario] = useState<string>();
+  const [scenario, setScenario] = useState<string | null>();
   const [profile, setProfile] = useState<string | null>(null);
   const [metric, setMetric] = useState<Metric>("elapsedMs");
   const [selectedId, setSelectedId] = useState<string>();
@@ -38,12 +39,9 @@ export function HistoryScreen({ refreshToken, beforeRuns }: { refreshToken: numb
   }, [refresh, refreshToken]);
 
   const allRuns = history?.runs ?? [];
-  const scenarioNames = [...new Set(allRuns.map(run => run.scenario))];
-  const activeScenario = scenario && scenarioNames.includes(scenario) ? scenario : scenarioNames[0];
-  const attempts = allRuns.filter(run => run.scenario === activeScenario);
-  const profileNames = [...new Set(attempts.map(run => run.profile))].sort();
-  const activeProfile = profile && profileNames.includes(profile) ? profile : null;
-  const shown = attempts.filter(run => !activeProfile || run.profile === activeProfile);
+  const view = buildHistoryView(allRuns, scenario, profile);
+  const { shown, colorProfiles } = view;
+  const allScenarios = view.scenario === null;
   const passed = shown.filter(run => run.outcome === "passed");
   const priced = passed.filter(run => run.estimatedCostUsd !== null);
 
@@ -62,19 +60,21 @@ export function HistoryScreen({ refreshToken, beforeRuns }: { refreshToken: numb
           <p className="mt-2 text-sm text-muted">Refresh to load finished attempts from the dashboard or CLI.</p></section>
         : <>
           <div className="my-4.5 flex flex-wrap gap-3">
-            <Select className="w-full max-w-[17rem]" aria-label="Scenario" value={activeScenario ?? null} data={scenarioNames} allowDeselect={false}
-              onChange={value => { if (value) { setScenario(value); setProfile(null); } }} />
-            <Select className="w-40" aria-label="Profile filter" value={activeProfile === null ? "all" : `profile:${activeProfile}`}
-              data={[{ value: "all", label: "All profiles" }, ...profileNames.map(name => ({ value: `profile:${name}`, label: name }))]}
+            <Select className="w-full max-w-[17rem]" aria-label="Scenario" value={allScenarios ? "all" : `scenario:${view.scenario}`}
+              data={[{ value: "all", label: "All scenarios" }, ...view.scenarios.map(name => ({ value: `scenario:${name}`, label: name }))]}
+              allowDeselect={false} onChange={value => { if (value) setScenario(value === "all" ? null : value.slice(9)); }} />
+            <Select className="w-40" aria-label="Profile filter" value={view.profile === null ? "all" : `profile:${view.profile}`}
+              data={[{ value: "all", label: "All profiles" }, ...view.availableProfiles.map(name => ({ value: `profile:${name}`, label: name }))]}
               allowDeselect={false} onChange={value => setProfile(value?.startsWith("profile:") ? value.slice(8) : null)} />
           </div>
-          <div className="mb-3.5 grid grid-cols-3 gap-1.5 sm:gap-3">
+          {!allScenarios && <div className="mb-3.5 grid grid-cols-3 gap-1.5 sm:gap-3">
             <Summary icon={<IconCircleCheck size={18} />} label="Passed" value={shown.length ? `${passed.length} / ${shown.length}` : "—"} detail="Finished attempts" />
             <Summary icon={<IconClock size={18} />} label="Median wall time" value={format("elapsedMs", median(passed.map(r => r.elapsedMs)))} detail="Passed runs" />
             <Summary icon={<IconCoin size={18} />} label="Median est. cost" value={format("estimatedCostUsd", median(priced.map(r => r.estimatedCostUsd)))} detail={`${priced.length} priced passes`} />
-          </div>
-          <RunChart runs={shown} profileNames={profileNames} metric={metric} selectMetric={setMetric} selectRun={setSelectedId} />
-          <RunTable runs={shown} profileNames={profileNames} selectRun={setSelectedId} />
+          </div>}
+          <RunChart charts={view.charts} allScenarios={allScenarios} colorProfiles={colorProfiles}
+            metric={metric} selectMetric={setMetric} selectRun={setSelectedId} />
+          <RunTable runs={shown} colorProfiles={colorProfiles} showScenario={allScenarios} selectRun={setSelectedId} />
         </>)}
       {!history && loading && <p className="my-7 text-sm text-muted" role="status">Loading run history…</p>}
     <RunDetails run={allRuns.find(run => run.id === selectedId)} close={() => setSelectedId(undefined)} />
