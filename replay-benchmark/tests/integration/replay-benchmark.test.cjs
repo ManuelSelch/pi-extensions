@@ -159,6 +159,28 @@ test('does not grade when the follow-up did not run', t => {
   assert.deepEqual(result.checks, []);
 });
 
+test('Codex policy rejects small rewrites and budgets for a complete cache miss', async () => {
+  const { planCodexEdit, approveCodexEdit } = await import('../../scenarios/dispatch-long-context/codex-policy.mjs');
+  const lines = new Map([
+    ['decision', { id: 'decision', role: 'user', content: 'Keep this decision' }],
+    ['small', { id: 'small', role: 'toolResult', content: 'a'.repeat(16_000) }],
+    ['archive', { id: 'archive', role: 'toolResult', content: 'a'.repeat(800_000) }],
+  ]);
+  const rates = { input: 2, cacheRead: 0.1, cacheWrite: 2.5 };
+  const plan = planCodexEdit(lines, rates, 250_000);
+
+  assert.deepEqual(plan.targets.map(target => target.id), ['archive', 'small']);
+  assert.equal(plan.inputRate, 2);
+  assert.equal(plan.rebuildTokens, 45_998);
+  assert.equal(plan.breakEven, 5);
+  assert.equal(planCodexEdit(new Map([['small', lines.get('small')]]), rates, 250_000), undefined);
+
+  const replace = targetId => ({ targetId, replacement: { content: '[result removed]' } });
+  assert.equal(approveCodexEdit(plan, [replace('small')]), undefined);
+  assert.equal(approveCodexEdit(plan, [replace('archive'), replace('decision')]), undefined);
+  assert.equal(approveCodexEdit(plan, [replace('archive')]).savedTokens, 199_996);
+});
+
 test('a zero exit without valid completion is not graded', t => {
   const task = fixture(t, `console.log('not a Pi event');`);
 

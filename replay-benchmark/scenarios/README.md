@@ -66,6 +66,17 @@ node replay-benchmark/scenarios/dispatch-long-context/run.mjs
 - Both profiles fork the same synthetic transcript with fresh session/cache IDs and intentionally cold historical timestamps. The seed contains about 224k locally tokenized diagnostic tokens: archived build logs, file reads, and discarded debugging paths. It also contains early decisions that the same three small follow-ups rely on. The [checker](dispatch-long-context/check.mjs) grades all three behaviors on the final patch, not the agent's claims.
 - The first live request must report 220–260k input tokens (cached or uncached) for **each** profile or the comparison is marked inconclusive. The command prints per-prompt usage and edits, cumulative cost differences, and links by path to both `result.json` reports. Inspect `events.jsonl` around edits for request-by-request context and cache changes. The cost comparison is observed over three follow-ups, not a forecast or a guarantee of cold provider caches.
 
+#### Codex policy experiment
+
+```sh
+node replay-benchmark/scenarios/dispatch-long-context/run-codex.mjs
+```
+
+- Runs the same three follow-ups with baseline, observe-only and pruning profiles, first cold and then in reverse profile order after a one-request warmup. Add `--reverse` to reverse both the condition order and the profile order within each condition. Add `--candidate-only` to retest the pruning profile against saved controls, or `--prepare-only` for setup without model calls.
+- The experiment makes a temporary-use copy of the locally installed Palimpsest 0.2.0 under the private results directory; it doesn't enable or modify the installed extension. Observe-only reports plans to stderr without exposing an editing prompt or applying edits.
+- The [Codex policy](dispatch-long-context/codex-policy.mjs) budgets for a complete miss on the retained prompt at ordinary input pricing. It opts into a batch of large tool results only if the estimated savings repay that miss within the experimental request budget. It rejects edits outside the nominated tool results or edits that save too little. The agent still decides what it can discard, using its first tool call to prune or skipping the batch if a separate inspection would be necessary.
+- `comparison.json` records per-request cache usage, seed edits, graded outcomes, and cost and wall time excluding the warmup. For a warm result to count, at least 80% of the first measured request must be cached. Warmup traffic still appears in the ordinary run reports and costs money.
+
 ## Later batch
 
 ### PIC-1: Restart troubleshooting
