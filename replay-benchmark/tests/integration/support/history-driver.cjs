@@ -101,14 +101,12 @@ class HistoryDriver {
       [null, null, null, null, null], [800, 1200, 0, 0, true],
     ]);
     assert.ok(!JSON.stringify(runs).match(/private|secret|artifactDir/));
-    assert.ok(runs.every(run => run.profileName === null));
   }
-  async shouldShowSavedProfileNames(attempts) {
+  async shouldShowOnlyProfileIds(attempts) {
     const { runs } = await this.getHistory();
-    assert.deepEqual(attempts.map(({ runId }) => {
-      const row = runs.find(run => run.id === runId);
-      return [row.profile, row.profileName];
-    }), [["baseline", "Fixture baseline"], ["candidate", "Fixture pruning"]]);
+    const compared = attempts.map(({ runId }) => runs.find(run => run.id === runId));
+    assert.deepEqual(compared.map(run => run.profile), ["baseline", "candidate"]);
+    assert.ok(compared.every(run => !Object.hasOwn(run, "profileName")));
   }
   async shouldListKnownPromptTotals() {
     const { runs, skipped } = await this.getHistory();

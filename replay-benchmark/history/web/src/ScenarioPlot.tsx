@@ -50,7 +50,7 @@ export function ScenarioPlot({ chart, showScenario, colorProfiles, metric, selec
             <polyline fill="none" stroke={color} strokeWidth="2" points={points.map(p => `${p.x},${p.y}`).join(" ")} />
             {points.map(({ run, number, x, y, value }) =>
               <g key={run.id} role="button" className="group cursor-pointer" tabIndex={0}
-                aria-label={`Open attempt ${number}, ${run.profileName ?? name}, ${format(metric, value)}, ${outcomes[run.outcome].label}`}
+                aria-label={`Open attempt ${number}, ${name}, ${format(metric, value)}, ${outcomes[run.outcome].label}`}
                 onClick={() => selectRun(run.id)}
                 onKeyDown={event => {
                   if (event.key === "Enter" || event.key === " ") { event.preventDefault(); selectRun(run.id); }

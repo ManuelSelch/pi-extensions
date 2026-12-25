@@ -56,7 +56,7 @@ test('runs reviewed saved inputs and repeats the resolved comparison', async () 
   assert.equal((await bench.snapshot(id)).snapshot.scenario.config.start.length, 40);
   await history.restart();
   assert.equal((await bench.request('/comparisons')).data[0].id, id);
-  await history.shouldShowSavedProfileNames(finished.attempts);
+  await history.shouldShowOnlyProfileIds(finished.attempts);
   const rerun = await bench.request(`/comparisons/${id}/rerun`, {});
   assert.equal(rerun.status, 201);
   await bench.waitFor(rerun.data.id, 'complete');

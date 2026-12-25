@@ -63,7 +63,7 @@ export function HistoryScreen({ refreshToken, beforeRuns }: { refreshToken: numb
             <Select className="w-full max-w-[17rem]" aria-label="Scenario" value={allScenarios ? "all" : `scenario:${view.scenario}`}
               data={[{ value: "all", label: "All scenarios" }, ...view.scenarios.map(name => ({ value: `scenario:${name}`, label: name }))]}
               allowDeselect={false} onChange={value => { if (value) setScenario(value === "all" ? null : value.slice(9)); }} />
-            <Select className="w-40" aria-label="Profile filter" value={view.profile === null ? "all" : `profile:${view.profile}`}
+            <Select className="w-40" aria-label="Profile ID" value={view.profile === null ? "all" : `profile:${view.profile}`}
               data={[{ value: "all", label: "All profiles" }, ...view.availableProfiles.map(name => ({ value: `profile:${name}`, label: name }))]}
               allowDeselect={false} onChange={value => setProfile(value?.startsWith("profile:") ? value.slice(8) : null)} />
           </div>

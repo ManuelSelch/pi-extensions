@@ -19,7 +19,7 @@ export function RunTable({ runs, colorProfiles, showScenario, selectRun }: {
     {runs.length ? <Table.ScrollContainer minWidth={showScenario ? 880 : 720}>
       <Table verticalSpacing="sm" horizontalSpacing="md" highlightOnHover className="text-sm">
         <Table.Thead className="bg-canvas text-xs text-muted"><Table.Tr>
-          <Table.Th>Run</Table.Th>{showScenario && <Table.Th>Scenario</Table.Th>}<Table.Th>Profile</Table.Th><Table.Th>Result</Table.Th>
+          <Table.Th>Run</Table.Th>{showScenario && <Table.Th>Scenario</Table.Th>}<Table.Th>Profile ID</Table.Th><Table.Th>Result</Table.Th>
           {keys.map(key => <Table.Th key={key} className="text-right">{metrics[key].label}</Table.Th>)}
           <Table.Th><span className="sr-only">Details</span></Table.Th>
         </Table.Tr></Table.Thead>

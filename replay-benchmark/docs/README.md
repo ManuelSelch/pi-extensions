@@ -51,7 +51,7 @@ node replay-benchmark/history/cli.ts ../private-replay-results
 - Filter the chart and run table by scenario and profile. Choose **All scenarios** for a separate plot and scale per scenario, using the same metric and profile colors throughout. **All profiles** works with either scenario scope. Medians are shown only for a single scenario.
 - Choose wall time, estimated cost, peak context, or total prompt tokens. Each plot shows up to 24 recent matching attempts for its scenario. Select a table row or chart point for run details. Results include any warmup; use the Codex `comparison.json` for warmup-excluded values.
 - Missing metrics are omitted from charts and shown as a dash in details; a measured zero is shown as zero. For saved reports with complete input/cache counters, total prompt tokens can be calculated even if the new fields were not recorded. Medians use passed runs.
-- Run details show the profile name saved with the comparison, not the current catalog name. Runs without a saved name show their profile ID.
+- History uses profile IDs in filters, charts, and run details. For example, `candidate` groups attempts with that ID regardless of the name shown in comparison setup.
 - The [dashboard server](../history/server.ts) binds to loopback and projects the public metrics and outcomes from completed `result.json` reports. Unfinished attempts without a final report are not listed; unreadable reports are counted and skipped. Stderr, transcripts, patches, raw snapshots and artifact paths aren’t served.
 
 ## What is measured
