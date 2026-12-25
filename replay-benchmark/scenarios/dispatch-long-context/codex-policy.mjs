@@ -37,6 +37,8 @@ export function approveCodexEdit(plan, changes) {
   return evaluate(saved, plan.totalTokens, plan.inputRate, plan.readRate);
 }
 
+export const codexPrompt = 'When a Palimpsest note nominates obsolete tool results, you may shorten the future context by removing only those JSONL entries, in one batch. Keep earlier decisions and useful results. Without a nomination, do not inspect or edit the context file.';
+
 export const warmupPrompt = 'Reply with READY only. Do not call tools, edit files, or change the prior conversation. This is a cache warmup; the actual task follows.';
 
 export function codexNote(file, plan) {

@@ -202,6 +202,36 @@ test('Codex policy rejects small rewrites and budgets for a complete cache miss'
   assert.equal(approveCodexEdit(plan, [replace('archive')]).savedTokens, 199_996);
 });
 
+test('cache probe detects a changed prefix without exposing request content', async () => {
+  const { summarizePayload } = await import('../../scenarios/dispatch-long-context/cache-probe.mjs');
+  const first = summarizePayload({ instructions: 'private instructions', input: [{ role: 'user', content: 'private context' }] });
+  const appended = summarizePayload({ instructions: 'private instructions', input: [
+    { role: 'user', content: 'private context' }, { type: 'function_call_output', output: 'private result' },
+  ] }, first.state);
+  const changed = summarizePayload({ instructions: 'new instructions', input: [{ role: 'user', content: 'changed context' }] }, appended.state);
+
+  assert.equal(appended.trace.sharedPrefixItems, 1);
+  assert.deepEqual(appended.trace.changedSettings, []);
+  assert.equal(changed.trace.sharedPrefixItems, 0);
+  assert.deepEqual(changed.trace.changedSettings, ['instructions']);
+  assert.doesNotMatch(JSON.stringify(changed), /private|changed context|new instructions/);
+});
+
+test('explicit probe batch accepts only pinned, cost-effective tool results', async () => {
+  const { approvedProbeBatch, pinToolResult } = await import('../../scenarios/dispatch-long-context/cache-probe.mjs');
+  const entry = (id, role, content) => ({ id, type: 'message', message: { role, content } });
+  const old = entry('old', 'toolResult', 'a'.repeat(800_000));
+  const decision = entry('decision', 'user', 'a'.repeat(800_000));
+  const projection = (...entries) => entries.map(sourceEntry => ({ sourceEntry, messages: [sourceEntry.message] }));
+  const rates = { input: 2, cacheRead: 0.1 };
+  const pins = [pinToolResult(old)];
+
+  assert.equal(pinToolResult(decision), null);
+  assert.deepEqual(approvedProbeBatch(projection(old), pins, rates, 230_000).map(draft => draft.targetId), ['old']);
+  assert.deepEqual(approvedProbeBatch(projection({ ...old, message: { ...old.message, content: 'changed' } }), pins, rates, 230_000), []);
+  assert.deepEqual(approvedProbeBatch(projection(decision), pins, rates, 230_000), []);
+});
+
 test('a zero exit without valid completion is not graded', t => {
   const task = fixture(t, `console.log('not a Pi event');`);
 

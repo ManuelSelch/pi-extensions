@@ -74,8 +74,18 @@ node replay-benchmark/scenarios/dispatch-long-context/run-codex.mjs
 
 - Runs the same three follow-ups with baseline, observe-only and pruning profiles, first cold and then in reverse profile order after a one-request warmup. Add `--reverse` to reverse both the condition order and the profile order within each condition. Add `--candidate-only` to retest the pruning profile against saved controls, or `--prepare-only` for setup without model calls.
 - The experiment makes a temporary-use copy of the locally installed Palimpsest 0.2.0 under the private results directory; it doesn't enable or modify the installed extension. Observe-only reports plans to stderr without exposing an editing prompt or applying edits.
-- The [Codex policy](dispatch-long-context/codex-policy.mjs) budgets for a complete miss on the retained prompt at ordinary input pricing. It opts into a batch of large tool results only if the estimated savings repay that miss within the experimental request budget. It rejects edits outside the nominated tool results or edits that save too little. The agent still decides what it can discard, using its first tool call to prune or skipping the batch if a separate inspection would be necessary.
+- The [Codex policy](dispatch-long-context/codex-policy.mjs) budgets for a complete miss on the retained prompt at ordinary input pricing. It opts into a batch of large tool results only if the estimated savings repay that miss within the experimental request budget. It rejects edits outside the nominated tool results or edits that save too little. The agent still decides what it can discard, using its first tool call to prune or skipping the batch if a separate inspection would be necessary. The Codex candidate writes edit diagnostics to stderr instead of injecting the tool-result status message that caused a prefix cache miss in the probe.
 - `comparison.json` records per-request cache usage, seed edits, and graded outcomes. Its top-level cost, wall time, total prompt tokens and average prompt size after the first measured request exclude warmup. For a warm result to count, at least 80% of the first measured request must be cached. Warmup traffic still appears in the ordinary run reports and costs money.
+
+#### Codex cache probe
+
+```sh
+node replay-benchmark/scenarios/dispatch-long-context/run-cache-probe.mjs
+```
+
+- Runs a fresh small control and a warmed long-context probe. The warmed controls hold the model, tool and system instructions fixed and toggle the Palimpsest note and status separately. The probe also includes the fixed candidate (Codex instructions, no injected status) and an explicit batch. Add `--prepare-only` for setup without model calls.
+- The batch is preapproved **only for the synthetic seed’s 12 diagnostic results**, pinned by message ID and exact contents. It still has to meet the Codex savings threshold. It makes no edits in the fresh small control. Nothing is enabled globally.
+- The probe requires exactly one call to the marker tool and two measured assistant requests per attempt. It logs how many initial payload items match, which top-level settings changed, and WebSocket counters if available from the installed Pi adapter. It does not log payload contents in the diagnostic summary or claim that a matching prefix guarantees a provider hit.
 
 ## Later batch
 
