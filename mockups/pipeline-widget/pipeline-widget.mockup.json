@@ -1,0 +1,9 @@
+{
+  "label": "Pipeline widget",
+  "revision": "1",
+  "status": "approved",
+  "approvedVariant": "default",
+  "variants": [{ "value": "default", "label": "Compact" }],
+  "states": [{ "value": "fresh", "label": "Fresh worktree" }, { "value": "mixed", "label": "Mixed results" }, { "value": "prepare", "label": "Setup failed" }],
+  "toggles": []
+}

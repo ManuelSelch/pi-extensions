@@ -1,0 +1,13 @@
+{
+  "label": "Run comparison",
+  "revision": "1",
+  "status": "approved",
+  "approvedVariant": "default",
+  "variants": [{ "value": "default", "label": "Default" }],
+  "states": [
+    { "value": "setup", "label": "Setup" },
+    { "value": "mixed", "label": "Mixed outcomes" },
+    { "value": "changed", "label": "Changed saved profile" }
+  ],
+  "toggles": []
+}

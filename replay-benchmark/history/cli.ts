@@ -16,5 +16,14 @@ if (!folder || extra.length || !Number.isInteger(port) || port < 1024 || port > 
 } else {
   const server = createHistoryServer({ assets, results: resolve(folder) });
   server.on("error", error => { console.error(error.message); process.exitCode = 2; });
-  server.listen(port, "127.0.0.1", () => console.log(`Replay history: http://127.0.0.1:${port}/`));
+  let stopping = false;
+  function stop() {
+    if (stopping) return;
+    stopping = true;
+    server.close();
+    void server.stopComparisons();
+  }
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+  server.listen(port, "127.0.0.1", () => console.log(`Pi Bench: http://127.0.0.1:${port}/`));
 }

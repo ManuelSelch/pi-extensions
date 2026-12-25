@@ -1,7 +1,8 @@
 # Pi replay benchmark
 
 - Run one real Pi attempt against a pinned coding scenario, then grade its patch independently of the assistant's final answer.
-- Requires Node.js 24+, Git, and a Pi build with the `agent_settled` JSON event. Runs on macOS and Linux; it is a CLI, not an auto-loaded Pi extension.
+- Use the local Pi Bench dashboard for saved comparisons. The CLI remains available for single attempts and preparing fixtures.
+- Requires Node.js 24+, Git, and a Pi build with the `agent_settled` JSON event on macOS or Linux. It is not an auto-loaded Pi extension.
 
 ## Configure an attempt
 
@@ -33,9 +34,10 @@ node replay-benchmark/cli.ts path/to/scenario.json path/to/baseline.json path/to
 - Change only the profile for a candidate run. Use the same input fixture and independent checks. Verify that your checker rejects the untouched starting tree and accepts a known-good submission before comparing profiles.
 - Optional `followUps` lists prompt files relative to the scenario, in delivery order. Pi runs them in the **same session and process** after each preceding prompt settles. The scenario timeout covers the whole agent run; the external checker grades the final patch, not each phase.
 - Optional `seedSession` names a frozen Pi session `.jsonl` relative to the scenario. Pi forks it into the attempt's session directory with a fresh ID; the source is not modified. Keep seeds outside the target checkout and omit prior edits if you want the edit count to describe only the attempt. See the [long-context fixture](../scenarios/README.md#dispatch-long-context).
-- Exit codes: `0` passed, `1` failed check or Pi run, `2` invalid invocation/configuration or runner error. Each started attempt writes a unique directory with `result.json`, Pi events and stderr, any saved session, and (after normal Pi completion) the patch and check logs. Keep these out of Git: they may contain task data, reasoning, credentials emitted by tools, or private code.
+- A check may declare `failureExitCode` to distinguish a task verdict from a broken grader. Zero passes; the declared code fails the task; other nonzero exits, spawn errors, signals and timeouts are grader errors. Without a declaration, normal nonzero exits are task failures.
+- Exit codes: `0` passed, `1` failed check, grader or Pi run, `2` invalid invocation/configuration or runner error. Each started attempt writes a unique directory with `result.json`, Pi events and stderr, any saved session, and (after normal Pi completion) the patch and check logs. Keep these out of Git: they may contain task data, reasoning, credentials emitted by tools, or private code.
 
-## View local history
+## Open the dashboard
 
 ```sh
 npm --prefix replay-benchmark/history/web ci
@@ -43,10 +45,11 @@ npm --prefix replay-benchmark/history/web run build
 node replay-benchmark/history/cli.ts ../private-replay-results
 ```
 
-- Open [http://127.0.0.1:5185/](http://127.0.0.1:5185/). The optional second argument sets the port. Run benchmarks from the CLI as before; use **Refresh** to pick up completed attempts.
+- Open [http://127.0.0.1:5185/](http://127.0.0.1:5185/). The optional second CLI argument sets the port.
+- Use [Run comparison](comparisons.md) for Dispatch. In **History**, use **Refresh** to pick up finished attempts from the CLI.
 - Filter by scenario and profile. The chart selector includes wall time, estimated cost, peak context and total prompt tokens. Select a row or chart point for the run details and token breakdown. These metrics cover the entire attempt, including any warmup; use the Codex `comparison.json` for warmup-excluded values.
 - Missing metrics show as a dash in run details and are omitted from charts; a measured zero is shown as zero. For saved reports with complete input/cache counters, total prompt tokens can be calculated even if the new fields were not recorded. Summaries use passed runs for medians; the chart shows up to 24 recent attempts for the selected filters.
-- The [history server](../history/server.ts) binds to loopback and reads only completed `result.json` reports from the configured directory. It projects metrics and check outcomes without serving stderr, transcripts, patches, or artifact paths. Unfinished runs without a final report are not listed. Unreadable reports are counted and skipped. There is no run-launching or file-writing endpoint.
+- The [dashboard server](../history/server.ts) binds to loopback and projects the public metrics and outcomes from completed `result.json` reports. Unfinished attempts without a final report are not listed; unreadable reports are counted and skipped. Stderr, transcripts, patches, raw snapshots and artifact paths aren’t served.
 
 ## What is measured
 

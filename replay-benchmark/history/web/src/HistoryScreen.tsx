@@ -1,13 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Alert, Badge, Button, Select } from "@mantine/core";
-import { IconAlertCircle, IconCircleCheck, IconClock, IconCoin, IconRefresh, IconTerminal2 } from "@tabler/icons-react";
+import { Alert, Button, Select } from "@mantine/core";
+import { IconAlertCircle, IconCircleCheck, IconClock, IconCoin, IconRefresh } from "@tabler/icons-react";
 import { historySchema, type History } from "../../domain/run";
 import { RunChart } from "./RunChart";
 import { RunDetails } from "./RunDetails";
 import { RunTable } from "./RunTable";
 import { format, median, panel, type Metric } from "./presentation";
 
-export function HistoryScreen() {
+export function HistoryScreen({ refreshToken, beforeRuns }: { refreshToken: number; beforeRuns: ReactNode }) {
   const [history, setHistory] = useState<History>();
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -35,7 +35,7 @@ export function HistoryScreen() {
     }
     void read();
     return () => controller.abort();
-  }, [refresh]);
+  }, [refresh, refreshToken]);
 
   const allRuns = history?.runs ?? [];
   const scenarioNames = [...new Set(allRuns.map(run => run.scenario))];
@@ -48,26 +48,18 @@ export function HistoryScreen() {
   const priced = passed.filter(run => run.estimatedCostUsd !== null);
 
   return <>
-    <header className="border-b border-line bg-white">
-      <div className="mx-auto flex h-15.5 max-w-[73rem] items-center justify-between px-4 sm:px-6">
-        <div className="flex items-center gap-2.5 text-[15px] font-bold tracking-tight">
-          <span className="grid size-8 place-items-center rounded-lg bg-accent-wash text-accent"><IconTerminal2 size={20} /></span>Pi Bench
-        </div>
-        <Badge radius="sm" variant="light" size="sm" className="normal-case">Read-only</Badge>
-      </div>
-    </header>
-    <main className="mx-auto max-w-[73rem] px-4 pt-6 pb-12 sm:px-6 sm:pt-8">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight sm:text-[35px]">Replay runs</h1>
         <Button variant="light" leftSection={<IconRefresh size={16} />} loading={loading} onClick={() => setRefresh(n => n + 1)}>Refresh</Button>
       </div>
+      {beforeRuns}
       {error && <Alert className="mt-4" color="red" title="Couldn’t load run history" icon={<IconAlertCircle size={18} />}>
         {history ? "Showing the last loaded results. Refresh to try again." : "Check the configured results directory, then refresh."}
       </Alert>}
       {(history?.skipped ?? 0) > 0 && <Alert className="mt-4" color="yellow" role="status">{history?.skipped} unreadable {history?.skipped === 1 ? "report was" : "reports were"} skipped.</Alert>}
       {history && (allRuns.length === 0 ?
         <section className={`${panel} mt-5 p-7 text-center`}><h2 className="text-base font-semibold">No saved runs</h2>
-          <p className="mt-2 text-sm text-muted">After a CLI attempt finishes, refresh to load its result.</p></section>
+          <p className="mt-2 text-sm text-muted">Refresh to load finished attempts from the dashboard or CLI.</p></section>
         : <>
           <div className="my-4.5 flex flex-wrap gap-3">
             <Select className="w-full max-w-[17rem]" aria-label="Scenario" value={activeScenario ?? null} data={scenarioNames} allowDeselect={false}
@@ -85,7 +77,6 @@ export function HistoryScreen() {
           <RunTable runs={shown} profileNames={profileNames} selectRun={setSelectedId} />
         </>)}
       {!history && loading && <p className="my-7 text-sm text-muted" role="status">Loading run history…</p>}
-    </main>
     <RunDetails run={allRuns.find(run => run.id === selectedId)} close={() => setSelectedId(undefined)} />
   </>;
 }

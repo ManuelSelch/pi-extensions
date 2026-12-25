@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const outcomeSchema = z.enum(["passed", "checks_failed", "agent_failed", "agent_timeout", "runner_error"]);
+export const outcomeSchema = z.enum(["passed", "checks_failed", "agent_failed", "agent_timeout", "runner_error", "grader_error", "cancelled"]);
 export type Outcome = z.infer<typeof outcomeSchema>;
 
 const metric = z.number().finite().nonnegative().nullable();

@@ -1,0 +1,9 @@
+{
+  "label": "Replay dashboard",
+  "revision": "2",
+  "status": "approved",
+  "approvedVariant": "default",
+  "variants": [{ "value": "default", "label": "Default" }],
+  "states": [{ "value": "ready", "label": "Populated" }, { "value": "empty", "label": "Empty" }, { "value": "error", "label": "Unavailable" }],
+  "toggles": []
+}

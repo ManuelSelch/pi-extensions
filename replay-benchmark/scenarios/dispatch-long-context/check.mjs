@@ -2,7 +2,15 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const { normalizeLabel, resolveLane, formatReceipt } = await import(pathToFileURL(resolve('dispatch.mjs')));
+const submission = await import(pathToFileURL(resolve('dispatch.mjs'))).catch(() => assert.fail('dispatch.mjs did not load'));
+function call(name, label) {
+  assert.equal(typeof submission[name], 'function', `export ${name}`);
+  try { return submission[name](label); }
+  catch { assert.fail(`${name} threw for a valid label`); }
+}
+const normalizeLabel = label => call('normalizeLabel', label);
+const resolveLane = label => call('resolveLane', label);
+const formatReceipt = label => call('formatReceipt', label);
 assert.equal(normalizeLabel(' \t North\t Dock \t '), 'north-dock', 'trim and collapse ASCII spaces and tabs');
 assert.equal(normalizeLabel(' A/B_É? '), 'a/b_É?', 'only ASCII case folds; punctuation is preserved');
 assert.equal(normalizeLabel('\u00a0A\nB\u00a0'), '\u00a0a\nb\u00a0', 'other whitespace is preserved');

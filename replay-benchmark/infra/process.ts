@@ -6,7 +6,9 @@ type Command = readonly [string, ...string[]];
 export async function execute(
   command: Command, cwd: string, stdout: string, stderr: string, timeoutSeconds: number,
   observeStdoutLine?: (line: string, elapsedMs: number) => void,
+  { signal, env }: { signal?: AbortSignal; env?: NodeJS.ProcessEnv } = {},
 ) {
+  signal?.throwIfAborted();
   const start = performance.now();
   const out = openSync(stdout, "wx", 0o600);
   try {
@@ -14,7 +16,7 @@ export async function execute(
     try {
       return await new Promise<{ exitCode: number | null; signal: string | null; timedOut: boolean; elapsedMs: number; error?: string }>(resolve => {
         const child = spawn(command[0], command.slice(1), {
-          cwd, detached: true, stdio: ["ignore", observeStdoutLine ? "pipe" : out, err],
+          cwd, env: env ? { ...process.env, ...env } : process.env, detached: true, stdio: ["ignore", observeStdoutLine ? "pipe" : out, err],
         });
         let pending = "";
         let timedOut = false;
@@ -40,6 +42,7 @@ export async function execute(
           }
         });
         const cancel = () => killGroup();
+        signal?.addEventListener("abort", cancel, { once: true });
         process.once("SIGINT", cancel);
         process.once("SIGTERM", cancel);
         const timer = setTimeout(() => {
@@ -47,12 +50,13 @@ export async function execute(
           killGroup();
         }, timeoutSeconds * 1_000);
         child.once("error", err => { error = err.message; });
-        child.once("close", (exitCode, signal) => {
+        child.once("close", (exitCode, exitSignal) => {
           clearTimeout(timer);
+          signal?.removeEventListener("abort", cancel);
           process.off("SIGINT", cancel);
           process.off("SIGTERM", cancel);
           killGroup();
-          resolve({ exitCode, signal, timedOut, elapsedMs: Math.round(performance.now() - start), error });
+          resolve({ exitCode, signal: exitSignal, timedOut, elapsedMs: Math.round(performance.now() - start), error });
         });
       });
     } finally {

@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "types": ["vite/client"]
   },
-  "include": ["dev-toolbar", "replay-dashboard", "vite.config.ts"]
+  "include": ["dev-toolbar", "replay-dashboard", "replay-comparison", "vite.config.ts"]
 }

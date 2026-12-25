@@ -6,6 +6,8 @@ export const outcomes: Record<Outcome, { label: string; tone: string }> = {
   agent_failed: { label: "Agent failed", tone: "red" },
   agent_timeout: { label: "Agent timeout", tone: "orange" },
   runner_error: { label: "Runner error", tone: "red" },
+  grader_error: { label: "Grader error", tone: "grape" },
+  cancelled: { label: "Cancelled", tone: "gray" },
 };
 export const keys = ["elapsedMs", "estimatedCostUsd", "peakPromptTokens", "totalPromptTokens"] as const;
 export type Metric = typeof keys[number];

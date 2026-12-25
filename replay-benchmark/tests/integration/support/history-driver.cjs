@@ -8,7 +8,6 @@ class HistoryDriver {
   static async start(t) {
     const { createHistoryServer } = await import("../../../history/server.ts");
     const dir = await fs.mkdtemp(join(tmpdir(), "pi-history-test-"));
-    t.after(() => fs.rm(dir, { recursive: true, force: true }));
     const results = join(dir, "results");
     const assets = join(dir, "web");
     await fs.mkdir(results);
@@ -17,11 +16,31 @@ class HistoryDriver {
     const server = createHistoryServer({ results, assets });
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
-    t.after(() => new Promise(resolve => server.close(resolve)));
-    return new HistoryDriver(dir, results, `http://127.0.0.1:${server.address().port}`);
+    const driver = new HistoryDriver(dir, results, assets, server);
+    t.after(async () => {
+      await driver.close();
+      await fs.rm(dir, { recursive: true, force: true });
+    });
+    return driver;
   }
 
-  constructor(dir, results, url) { Object.assign(this, { dir, results, url }); }
+  constructor(dir, results, assets, server) {
+    Object.assign(this, { dir, results, assets, server, url: `http://127.0.0.1:${server.address().port}` });
+  }
+
+  async close() {
+    await this.server.stopComparisons();
+    if (this.server.listening) await new Promise(resolve => this.server.close(resolve));
+  }
+
+  async restart() {
+    await this.close();
+    const { createHistoryServer } = await import("../../../history/server.ts");
+    this.server = createHistoryServer({ results: this.results, assets: this.assets });
+    this.server.listen(0, "127.0.0.1");
+    await once(this.server, "listening");
+    this.url = `http://127.0.0.1:${this.server.address().port}`;
+  }
 
   async writeAttempt(where, outcome, recordedAt, agent, usage) {
     await fs.mkdir(where);

@@ -12,7 +12,7 @@ export const scenarioSchema = z.strictObject({
   prompt: z.string().min(1),
   followUps: z.array(z.string().min(1)).min(1).optional(),
   timeoutSeconds: duration,
-  checks: z.array(z.strictObject({ id, command, timeoutSeconds: duration })).min(1)
+  checks: z.array(z.strictObject({ id, command, timeoutSeconds: duration, failureExitCode: z.number().int().min(1).max(125).optional() })).min(1)
     .refine(checks => new Set(checks.map(check => check.id)).size === checks.length, "Check IDs must be unique"),
 });
 
