@@ -41,6 +41,17 @@ class HistoryDriver {
   async saveFailedAttempt() {
     await this.writeAttempt(join(this.results, "failed"), "agent_failed", "2026-12-24T12:00:00Z", { elapsedMs: 3, error: "secret" }, { estimatedCostUsd: null, peakPromptTokens: null, turns: 0 });
   }
+  async savePromptMetricAttempts() {
+    await this.savePassedAttempt();
+    const usage = { estimatedCostUsd: 0.02, peakPromptTokens: 800, turns: 2, input: 800, cacheRead: 1200, cacheWrite: 0 };
+    await this.writeAttempt(join(this.results, "reported"), "passed", "2026-12-24T11:05:00Z", undefined, {
+      ...usage, complete: true, totalPromptTokens: 2000, averagePromptTokensAfterFirst: 500,
+    });
+    await this.writeAttempt(join(this.results, "partial"), "passed", "2026-12-24T11:10:00Z", undefined, { ...usage, complete: false });
+    await this.writeAttempt(join(this.results, "zero"), "passed", "2026-12-24T11:15:00Z", undefined, {
+      ...usage, input: 0, cacheRead: 0, peakPromptTokens: 0, complete: true, totalPromptTokens: 0, averagePromptTokensAfterFirst: 0,
+    });
+  }
   async saveIncompleteAttempt() { await fs.mkdir(join(this.results, "in-progress")); }
   async saveUnreadableAttempt() {
     const folder = join(this.results, "bad");
@@ -71,6 +82,13 @@ class HistoryDriver {
       [null, null, null, null, null], [800, 1200, 0, 0, true],
     ]);
     assert.ok(!JSON.stringify(runs).match(/private|secret|artifactDir/));
+  }
+  async shouldListKnownPromptMetrics() {
+    const { runs, skipped } = await this.getHistory();
+    assert.equal(skipped, 0);
+    assert.deepEqual(runs.map(r => [r.id, r.totalPromptTokens, r.averagePromptTokensAfterFirst]), [
+      ["zero", 0, 0], ["partial", null, null], ["reported", 2000, 500], ["passed", 2000, null],
+    ]);
   }
   async shouldReportOneSkippedRecord() {
     assert.deepEqual(await this.getHistory(), { runs: [], skipped: 1 });

@@ -18,6 +18,7 @@ export const reportSchema = core.extend({
   agent: z.object({ elapsedMs: metric }).optional(),
   usage: z.object({
     estimatedCostUsd: metric, peakPromptTokens: metric, turns: metric,
+    totalPromptTokens: metric.optional(), averagePromptTokensAfterFirst: metric.optional(),
     input: metric.optional(), cacheRead: metric.optional(), cacheWrite: metric.optional(), contextEdits: metric.optional(),
     complete: z.boolean().optional(),
   }).optional(),
@@ -28,6 +29,8 @@ const publicRun = core.extend({
   elapsedMs: metric,
   estimatedCostUsd: metric,
   peakPromptTokens: metric,
+  totalPromptTokens: metric,
+  averagePromptTokensAfterFirst: metric,
   turns: metric,
   input: metric,
   cacheRead: metric,

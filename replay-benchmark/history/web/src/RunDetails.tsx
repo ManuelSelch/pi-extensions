@@ -10,7 +10,9 @@ export function RunDetails({ run, close }: { run?: Run; close: () => void }) {
   const fields: [string, string][] = run ? [
     ["Scenario", run.scenario], ["Profile", run.profile], ["Started", timestamp(run)],
     ["Wall time", format("elapsedMs", run.elapsedMs)], ["Estimated cost", format("estimatedCostUsd", run.estimatedCostUsd)],
-    ["Peak context", format("peakPromptTokens", run.peakPromptTokens)], ["Turns", count(run.turns)],
+    ["Peak context", format("peakPromptTokens", run.peakPromptTokens)],
+    ["Total prompt tokens", format("totalPromptTokens", run.totalPromptTokens)],
+    ["Avg. prompt after first", format("averagePromptTokensAfterFirst", run.averagePromptTokensAfterFirst)], ["Turns", count(run.turns)],
     ["Context edits", count(run.contextEdits)], ["Input tokens", count(run.input)],
     ["Cache read tokens", count(run.cacheRead)], ["Cache write tokens", count(run.cacheWrite)],
     ["Start commit", run.start?.slice(0, 12) ?? "—"], ["Result ID", run.id],

@@ -11,6 +11,12 @@ test("lists saved attempts newest first without exposing private report fields",
   await history.shouldListOnlyPublicMetrics();
 });
 
+test("projects reported repeat context and only derives a total from complete usage", async () => {
+  await history.savePromptMetricAttempts();
+
+  await history.shouldListKnownPromptMetrics();
+});
+
 test("ignores incomplete attempts and reports unreadable records", async () => {
   await history.saveIncompleteAttempt();
   await history.saveUnreadableAttempt();

@@ -16,6 +16,12 @@ export type MockupPage = {
 // Register pages here; the toolbar derives its controls and preview URL from this list.
 export const mockupPages: MockupPage[] = [
   {
+    id: 'replay-prompt-metrics', label: 'Replay prompt metrics', path: '/replay-prompt-metrics/', revision: '1', status: 'approved', approvedVariant: 'default',
+    variants: [{ value: 'default', label: 'Default' }],
+    states: [{ value: 'ready', label: 'Populated' }, { value: 'legacy', label: 'Older reports' }],
+    toggles: [],
+  },
+  {
     id: 'replay-dashboard', label: 'Replay dashboard', path: '/replay-dashboard/', revision: '2', status: 'approved', approvedVariant: 'default',
     variants: [{ value: 'default', label: 'Default' }],
     states: [{ value: 'ready', label: 'Populated' }, { value: 'empty', label: 'Empty' }, { value: 'error', label: 'Unavailable' }],

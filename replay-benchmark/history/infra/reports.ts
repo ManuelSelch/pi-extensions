@@ -20,9 +20,16 @@ export async function readHistory(root: string): Promise<History> {
           continue;
         }
         const { agent, usage, ...report } = reportSchema.parse(JSON.parse(await handle.readFile("utf8")));
+        let totalPromptTokens = usage?.totalPromptTokens;
+        if (totalPromptTokens === undefined && usage?.complete === true
+          && usage.input != null && usage.cacheRead != null && usage.cacheWrite != null) {
+          totalPromptTokens = usage.input + usage.cacheRead + usage.cacheWrite;
+        }
         runs.push({
           ...report, id: dir.name, elapsedMs: agent?.elapsedMs ?? null,
           estimatedCostUsd: usage?.estimatedCostUsd ?? null, peakPromptTokens: usage?.peakPromptTokens ?? null,
+          totalPromptTokens: usage?.complete === false ? null : totalPromptTokens ?? null,
+          averagePromptTokensAfterFirst: usage?.complete === false ? null : usage?.averagePromptTokensAfterFirst ?? null,
           turns: usage?.turns ?? null, input: usage?.input ?? null,
           cacheRead: usage?.cacheRead ?? null, cacheWrite: usage?.cacheWrite ?? null,
           contextEdits: usage?.contextEdits ?? null, usageComplete: usage?.complete ?? null,

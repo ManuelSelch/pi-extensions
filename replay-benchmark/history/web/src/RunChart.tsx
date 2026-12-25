@@ -1,4 +1,4 @@
-import { SegmentedControl } from "@mantine/core";
+import { Select } from "@mantine/core";
 import type { Run } from "../../domain/run";
 import { heading, format, keys, metrics, outcomes, panel, seriesColor, type Metric } from "./presentation";
 
@@ -9,9 +9,7 @@ export function RunChart({ runs, profileNames, metric, selectMetric, selectRun }
   const recent = runs.slice(0, chartLimit).reverse();
   const measured = recent.some(run => run[metric] !== null);
   const max = Math.max(0, ...recent.map(run => run[metric] ?? 0));
-  const step = metric === "elapsedMs" ? Math.max(1, Math.ceil(max / 4))
-    : metric === "peakPromptTokens" ? Math.max(1, Math.ceil(max / 4))
-      : Math.max(.001, Math.ceil(max * 250) / 1000);
+  const step = metric === "estimatedCostUsd" ? Math.max(.001, Math.ceil(max * 250) / 1000) : Math.max(1, Math.ceil(max / 4));
   const x = (index: number) => recent.length === 1 ? 438 : 87 + index * 742 / Math.max(1, recent.length - 1);
   const y = (value: number) => 158 - value / (step * 4) * 144;
   const plotted = profileNames.flatMap((name, i) => {
@@ -25,9 +23,10 @@ export function RunChart({ runs, profileNames, metric, selectMetric, selectRun }
   return <section className={`${panel} mb-3.5 px-4 py-3.5`} aria-labelledby="chart-title">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h2 className={heading} id="chart-title">Run comparison</h2>
-        <p className="text-xs text-muted">{runs.length > chartLimit ? `Latest ${chartLimit} attempts` : `${metrics[metric].label} by attempt`}</p>
+        <p className="text-xs text-muted">{metrics[metric].description ?? `${metrics[metric].label} by attempt`}
+          {runs.length > chartLimit && ` (${chartLimit} latest)`}</p>
       </div>
-      <SegmentedControl aria-label="Chart metric" size="xs" value={metric}
+      <Select className="w-full max-w-[15rem]" aria-label="Chart metric" size="xs" value={metric} allowDeselect={false}
         data={keys.map(value => ({ value, label: metrics[value].label }))}
         onChange={value => { const key = keys.find(k => k === value); if (key) selectMetric(key); }} />
     </div>
