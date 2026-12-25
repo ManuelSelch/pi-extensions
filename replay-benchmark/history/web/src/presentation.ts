@@ -7,7 +7,7 @@ export const outcomes: Record<Outcome, { label: string; tone: string }> = {
   agent_timeout: { label: "Agent timeout", tone: "orange" },
   runner_error: { label: "Runner error", tone: "red" },
 };
-export const keys = ["elapsedMs", "estimatedCostUsd", "peakPromptTokens", "totalPromptTokens", "averagePromptTokensAfterFirst"] as const;
+export const keys = ["elapsedMs", "estimatedCostUsd", "peakPromptTokens", "totalPromptTokens"] as const;
 export type Metric = typeof keys[number];
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -23,9 +23,6 @@ export const metrics: Record<Metric, { label: string; description?: string; form
   peakPromptTokens: { label: "Peak context", format: value => tokensFormat.format(value) },
   totalPromptTokens: {
     label: "Total prompt tokens", description: "Cached and uncached prompt tokens across all requests", format: value => tokensFormat.format(value),
-  },
-  averagePromptTokensAfterFirst: {
-    label: "Avg. prompt after first", description: "Average prompt tokens per request, excluding the first", format: value => tokensFormat.format(value),
   },
 };
 export const panel = "rounded-xl border border-line bg-white";

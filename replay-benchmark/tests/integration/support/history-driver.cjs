@@ -83,12 +83,13 @@ class HistoryDriver {
     ]);
     assert.ok(!JSON.stringify(runs).match(/private|secret|artifactDir/));
   }
-  async shouldListKnownPromptMetrics() {
+  async shouldListKnownPromptTotals() {
     const { runs, skipped } = await this.getHistory();
     assert.equal(skipped, 0);
-    assert.deepEqual(runs.map(r => [r.id, r.totalPromptTokens, r.averagePromptTokensAfterFirst]), [
-      ["zero", 0, 0], ["partial", null, null], ["reported", 2000, 500], ["passed", 2000, null],
+    assert.deepEqual(runs.map(r => [r.id, r.totalPromptTokens]), [
+      ["zero", 0], ["partial", null], ["reported", 2000], ["passed", 2000],
     ]);
+    assert.ok(runs.every(run => !Object.hasOwn(run, "averagePromptTokensAfterFirst")));
   }
   async shouldReportOneSkippedRecord() {
     assert.deepEqual(await this.getHistory(), { runs: [], skipped: 1 });

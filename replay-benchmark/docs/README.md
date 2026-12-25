@@ -44,8 +44,8 @@ node replay-benchmark/history/cli.ts ../private-replay-results
 ```
 
 - Open [http://127.0.0.1:5185/](http://127.0.0.1:5185/). The optional second argument sets the port. Run benchmarks from the CLI as before; use **Refresh** to pick up completed attempts.
-- Filter by scenario and profile. The chart selector includes wall time, estimated cost, peak context, total prompt tokens and average prompt size after the first request. Select a row or chart point for the run details and token breakdown. These metrics cover the entire attempt, including any warmup; use the Codex `comparison.json` for warmup-excluded values.
-- Missing metrics show as a dash in run details and are omitted from charts; a measured zero is shown as zero. For saved reports with complete input/cache counters, total prompt tokens can be calculated even if the new fields were not recorded. The dashboard does not estimate a missing average. Summaries use passed runs for medians; the chart shows up to 24 recent attempts for the selected filters.
+- Filter by scenario and profile. The chart selector includes wall time, estimated cost, peak context and total prompt tokens. Select a row or chart point for the run details and token breakdown. These metrics cover the entire attempt, including any warmup; use the Codex `comparison.json` for warmup-excluded values.
+- Missing metrics show as a dash in run details and are omitted from charts; a measured zero is shown as zero. For saved reports with complete input/cache counters, total prompt tokens can be calculated even if the new fields were not recorded. Summaries use passed runs for medians; the chart shows up to 24 recent attempts for the selected filters.
 - The [history server](../history/server.ts) binds to loopback and reads only completed `result.json` reports from the configured directory. It projects metrics and check outcomes without serving stderr, transcripts, patches, or artifact paths. Unfinished runs without a final report are not listed. Unreadable reports are counted and skipped. There is no run-launching or file-writing endpoint.
 
 ## What is measured

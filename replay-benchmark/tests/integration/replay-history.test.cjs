@@ -11,10 +11,10 @@ test("lists saved attempts newest first without exposing private report fields",
   await history.shouldListOnlyPublicMetrics();
 });
 
-test("projects reported repeat context and only derives a total from complete usage", async () => {
+test("shows prompt totals but keeps the post-first diagnostic out of the dashboard", async () => {
   await history.savePromptMetricAttempts();
 
-  await history.shouldListKnownPromptMetrics();
+  await history.shouldListKnownPromptTotals();
 });
 
 test("ignores incomplete attempts and reports unreadable records", async () => {
