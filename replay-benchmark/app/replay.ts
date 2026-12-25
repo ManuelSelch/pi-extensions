@@ -13,6 +13,8 @@ export async function replay(scenarioFile: string, profileFile: string, resultsD
   const fixtureDir = dirname(resolve(scenarioFile));
   const profileDir = dirname(resolve(profileFile));
   const repository = resolve(fixtureDir, scenario.repository);
+  const seed = scenario.seedSession ? resolve(fixtureDir, scenario.seedSession) : undefined;
+  if (seed && (!seed.endsWith(".jsonl") || !statSync(seed).isFile())) throw new Error("seedSession must be a Pi session .jsonl file");
   const promptFiles = [scenario.prompt, ...(scenario.followUps ?? [])];
   const prompts = promptFiles.map(file => {
     const prompt = readFileSync(resolve(fixtureDir, file), "utf8");
@@ -48,8 +50,9 @@ export async function replay(scenarioFile: string, profileFile: string, resultsD
     checkout(work, repository, scenario.start);
     const command = profile.command.map(arg => arg.replaceAll("{profileDir}", () => profileDir));
     const settledTimes: number[] = [];
+    const fork = seed ? ["--fork", seed] : [];
     result.agent = await execute(
-      [command[0], ...command.slice(1), "--mode", "json", "--session-dir", sessions, "--", ...prompts],
+      [command[0], ...command.slice(1), "--mode", "json", "--session-dir", sessions, ...fork, "--", ...prompts],
       work, events, join(artifactDir, "agent.stderr.log"), scenario.timeoutSeconds,
       multiPrompt ? (line, elapsedMs) => { if (isSettlement(line)) settledTimes.push(elapsedMs); } : undefined,
     );

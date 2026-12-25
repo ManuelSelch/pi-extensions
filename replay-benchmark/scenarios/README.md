@@ -56,6 +56,16 @@ done
 - **Run both profiles:** Substitute `scenario.follow-up.json` for `scenario.json` in the command above. Expect real model calls for both prompts per profile. Keep this comparison separate from the single-prompt v2 runs.
 - **Compare phases:** The dashboard shows totals under `asm-29-pickup-slip-follow-up`; `result.json.phases[1]` isolates follow-up time, usage, cache reads and writes, and context edits. A shorter follow-up alone does not identify pruning, and one follow-up can show a cache rebuild without enough later requests to amortize it.
 
+### Dispatch long context
+
+```sh
+node replay-benchmark/scenarios/dispatch-long-context/run.mjs
+```
+
+- Run from this repository with Node 24+, dependencies installed, current Pi with `--fork`, and the local `../private-replay-results/normal-pi.json` and `normal-pi-palimpsest.json` profiles. Keep Palimpsest disabled globally for the baseline. This command makes live model calls; add `--prepare-only` to create or verify the frozen seed without calling a model.
+- Both profiles fork the same synthetic transcript with fresh session/cache IDs and intentionally cold historical timestamps. The seed contains about 224k locally tokenized diagnostic tokens: archived build logs, file reads, and discarded debugging paths. It also contains early decisions that the same three small follow-ups rely on. The [checker](dispatch-long-context/check.mjs) grades all three behaviors on the final patch, not the agent's claims.
+- The first live request must report 220–260k input tokens (cached or uncached) for **each** profile or the comparison is marked inconclusive. The command prints per-prompt usage and edits, cumulative cost differences, and links by path to both `result.json` reports. Inspect `events.jsonl` around edits for request-by-request context and cache changes. The cost comparison is observed over three follow-ups, not a forecast or a guarantee of cold provider caches.
+
 ## Later batch
 
 ### PIC-1: Restart troubleshooting

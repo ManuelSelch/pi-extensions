@@ -8,6 +8,7 @@ export const scenarioSchema = z.strictObject({
   id,
   repository: z.string().min(1),
   start: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/, "Use a full commit hash"),
+  seedSession: z.string().min(1).optional(),
   prompt: z.string().min(1),
   followUps: z.array(z.string().min(1)).min(1).optional(),
   timeoutSeconds: duration,

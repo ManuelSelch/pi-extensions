@@ -124,6 +124,31 @@ test('runs the follow-up in the same process and reports usage and edits for eac
   assert.ok(result.phases.every(p => Number.isInteger(p.elapsedMs) && p.elapsedMs >= 0));
 });
 
+test('forks the frozen session and measures the first new request, not the later peak', t => {
+  const task = fixture(t, `
+    const assert = require('node:assert/strict');
+    const fs = require('node:fs');
+    const seed = process.argv[process.argv.indexOf('--fork') + 1];
+    assert.equal(fs.readFileSync(seed, 'utf8'), '{"type":"session"}\\n');
+    fs.writeFileSync('value.txt', 'fixed\\n');
+    fs.writeFileSync('added.txt', 'follow-up output');
+    ${completion}
+    ${completion.replace('cacheRead: 10', 'cacheRead: 200')}
+  `, 5, true);
+  const seed = path.join(task.root, 'seed.jsonl');
+  fs.writeFileSync(seed, '{"type":"session"}\n');
+  const manifest = path.join(task.root, 'scenario.json');
+  fs.writeFileSync(manifest, JSON.stringify({ ...JSON.parse(fs.readFileSync(manifest)), seedSession: 'seed.jsonl' }));
+
+  const result = report(task.run(), 0);
+
+  assert.equal(result.usage.firstPromptTokens, 35);
+  assert.equal(result.usage.peakPromptTokens, 225);
+  assert.equal(result.phases[1].usage.firstPromptTokens, 225);
+  assert.equal(result.usage.turns, 2);
+  assert.equal(fs.readFileSync(seed, 'utf8'), '{"type":"session"}\n');
+});
+
 test('does not grade when the follow-up did not run', t => {
   const task = fixture(t, completion, 5, true);
 
