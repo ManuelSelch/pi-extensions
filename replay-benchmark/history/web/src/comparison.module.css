@@ -42,9 +42,10 @@
 .attempts li { border-top: 1px solid var(--color-line); padding: 8px 0; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 6px; font-size: 13px; }
 .attempts li:last-child { padding-bottom: 0; }
 .attempts small, .metrics { grid-column: 1 / -1; }
-.metrics { display: flex; flex-wrap: wrap; gap: 3px 14px; margin: 4px 0 0; }
-.metrics div { display: flex; gap: 4px; }
+.metrics { display: grid; gap: 3px; margin: 4px 0 0; }
+.metrics div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .metrics dt { color: var(--color-muted); }
+.metrics dd { flex: none; margin: 0; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .stack :global(.mantine-Badge-root), .history :global(.mantine-Badge-root) { text-transform: none; letter-spacing: 0; }
 .snapshot { padding: 10px 15px; font-size: 13px; }
 .snapshot summary { cursor: pointer; font-weight: 680; }
