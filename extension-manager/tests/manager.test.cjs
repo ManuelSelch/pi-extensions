@@ -206,3 +206,32 @@ test('package toggling remains separate from local extension exclusions', async 
   await manager.act('Enable / disable extensions', 'npm:example  (package)');
   manager.thenSettings('user', { packages: ['npm:example'], theme: 'dark' });
 });
+
+test('lists filtered packages by source and restores the entire declaration when re-enabled', async t => {
+  const manager = await createDriver(t);
+  const plain = 'npm:plain';
+  const filtered = {
+    source: 'npm:filtered',
+    extensions: ['+extensions/main.ts', '-extensions/other.ts'],
+    skills: [],
+    prompts: ['prompts/review.md'],
+    themes: ['themes/dark.json'],
+  };
+  manager.configure('user', { packages: [plain, filtered], theme: 'dark' });
+  await manager.start();
+
+  await manager.act('Enable / disable extensions', 'npm:filtered  (package)');
+
+  manager.thenNoNotice(/localeCompare/);
+  manager.thenMenuIncludes('[x] npm:filtered  (package)');
+  manager.thenMenuIncludes('[ ] npm:filtered  (package)');
+  manager.thenSettings('user', { packages: [plain], theme: 'dark' });
+  manager.thenConfigIncludes({ disabledPackages: [filtered] });
+  manager.thenSeen(filtered.source);
+  manager.thenDefault(filtered.source, true);
+
+  await manager.act('Apply defaults now');
+
+  manager.thenSettings('user', { packages: [plain, filtered], theme: 'dark' });
+  manager.thenConfigIncludes({ disabledPackages: [] });
+});

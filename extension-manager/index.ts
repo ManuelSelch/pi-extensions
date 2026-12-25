@@ -11,7 +11,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
 	CONFIG_DIR_NAME, DefaultPackageManager, getAgentDir, SettingsManager,
-	type ExtensionAPI, type ExtensionContext,
+	type ExtensionAPI, type ExtensionContext, type PackageSource,
 } from "@earendil-works/pi-coding-agent";
 
 const AGENT_DIR = resolve(getAgentDir());
@@ -24,23 +24,18 @@ interface ManagerConfig {
 	defaults: Record<string, boolean>;
 	seen: string[];
 	/** Package specs removed from settings.packages by this extension. */
-	disabledPackages: string[];
+	disabledPackages: PackageSource[];
 	defaultForNew: DefaultForNew;
 }
 interface Settings {
 	extensions?: string[];
-	packages?: string[];
+	packages?: PackageSource[];
 	[key: string]: unknown;
 }
-interface Entry {
-	id: string;
-	kind: "file" | "package";
-	enabled: boolean;
-	/** Actual entry point and owning scope for local extensions. */
-	path?: string;
-	settingsPath?: string;
-	cwd?: string;
-}
+type Entry = { id: string; enabled: boolean } & (
+	| { kind: "file"; path: string; settingsPath: string; cwd: string }
+	| { kind: "package"; spec: PackageSource }
+);
 
 function readJson<T>(path: string, fallback: T): T {
 	try {
@@ -90,7 +85,7 @@ function exactPath(pattern: string, base: string): string {
 	return resolve(base, expanded);
 }
 function isSelf(entry: Entry): boolean {
-	return entry.path === SELF;
+	return entry.kind === "file" && entry.path === SELF;
 }
 function isExtensionFile(name: string): boolean {
 	return (name.endsWith(".ts") || name.endsWith(".js")) && !name.endsWith(".d.ts");
@@ -115,9 +110,12 @@ async function fileEntries(cwd: string): Promise<Entry[]> {
 	}
 	return entries;
 }
+function packageId(spec: PackageSource): string {
+	return typeof spec === "string" ? spec : spec.source;
+}
 function packageEntries(config: ManagerConfig): Entry[] {
-	const active = (readSettings().packages ?? []).map(spec => ({ id: spec, kind: "package" as const, enabled: true }));
-	const inactive = config.disabledPackages.map(spec => ({ id: spec, kind: "package" as const, enabled: false }));
+	const active = (readSettings().packages ?? []).map(spec => ({ id: packageId(spec), kind: "package" as const, enabled: true, spec }));
+	const inactive = config.disabledPackages.map(spec => ({ id: packageId(spec), kind: "package" as const, enabled: false, spec }));
 	return [...active, ...inactive];
 }
 async function inventory(cwd: string, config: ManagerConfig): Promise<Entry[]> {
@@ -132,7 +130,6 @@ async function setEnabled(entry: Entry, enabled: boolean, config: ManagerConfig)
 	if (!enabled && isSelf(entry)) throw new Error("Refusing to disable the extension manager itself");
 	if (entry.kind === "file") {
 		const { path, settingsPath, cwd } = entry;
-		if (!path || !settingsPath || !cwd) throw new Error("Missing local extension scope");
 		const base = dirname(settingsPath);
 		const target = relative(base, path).split(sep).join("/");
 		const settings = readSettings(settingsPath);
@@ -150,12 +147,13 @@ async function setEnabled(entry: Entry, enabled: boolean, config: ManagerConfig)
 	} else {
 		const settings = readSettings();
 		const packages = settings.packages ?? [];
+		const sameSource = (spec: PackageSource) => packageId(spec) === entry.id;
 		if (enabled) {
-			config.disabledPackages = config.disabledPackages.filter(spec => spec !== entry.id);
-			settings.packages = packages.includes(entry.id) ? packages : [...packages, entry.id];
+			config.disabledPackages = config.disabledPackages.filter(spec => !sameSource(spec));
+			settings.packages = packages.some(sameSource) ? packages : [...packages, entry.spec];
 		} else {
-			settings.packages = packages.filter(spec => spec !== entry.id);
-			if (!config.disabledPackages.includes(entry.id)) config.disabledPackages.push(entry.id);
+			settings.packages = packages.filter(spec => !sameSource(spec));
+			if (!config.disabledPackages.some(sameSource)) config.disabledPackages.push(entry.spec);
 		}
 		writeJson(SETTINGS_PATH, settings);
 	}

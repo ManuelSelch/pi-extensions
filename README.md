@@ -108,9 +108,10 @@ reported, not silently rewritten. Unrelated settings are preserved; malformed
 settings are not overwritten. Pi's built-in `pi config` is an alternative.
 
 Apply changes with `/reload` or restart. Defaults and seen-state live in
-`extension-manager.json` inside Pi's configured agent directory, keyed by current
-scope and entry path. Old root paths have no compatibility shims or legacy-key
-mapping. Package toggles manage package declarations separately.
+`extension-manager.json` inside Pi's configured agent directory, keyed by scope
+and entry path for local extensions and by source for packages. Old root paths
+have no compatibility shims or legacy-key mapping. Package toggles move the full
+declaration between user settings and manager state, preserving resource filters.
 
 The default-for-new policy cannot prevent first-load execution: native exclusions
 must already exist before loading when preventing execution matters. The default
