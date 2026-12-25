@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
 
-const repo = resolve(process.argv[2] ?? process.cwd());
+// Node resolves imported modules to canonical paths before the load hook sees them.
+const repo = realpathSync(process.argv[2] ?? process.cwd());
 const scratch = await mkdtemp(join(tmpdir(), "pi-replay-ext-1-"));
 try {
   const agentDir = join(scratch, "agent");

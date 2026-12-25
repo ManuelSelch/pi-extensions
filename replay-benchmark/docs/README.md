@@ -6,7 +6,7 @@
 
 ## Configure an attempt
 
-The [scenario catalogue](../scenarios/README.md) includes the runnable EXT-1 and ASM-29 fixtures and grader specs for future fixtures.
+The [scenario catalogue](../scenarios/README.md) separates runnable tasks, diagnostic probes, and drafts. Use the [pilot suite scorecard](suite-scorecard.md) to compare a profile across tasks.
 
 In a **separate directory** from the target repository, put `scenario.json`, `prompt.md`, and your trusted checker. Example `scenario.json`:
 

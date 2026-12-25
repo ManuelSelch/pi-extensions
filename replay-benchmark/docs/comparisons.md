@@ -3,7 +3,8 @@
 - **Dispatch** measures whether the agent retains earlier rules for labels, lanes and receipts in a long, noisy session. Choose **Dispatch (warm cache)** to add a warmup. Neither proves general coding ability or identical cache behavior next time.
 - Select two saved profiles and review the differences. **Quick check** runs one attempt per profile; **Repeat** runs two to five per profile, alternating baseline and candidate. The dashboard shows the full count before launch.
 - One comparison runs at a time per dashboard. **Cancel** stops the active subprocess group and skips queued attempts. Already finished attempts remain visible. Cancellation does not undo work or provider usage already incurred.
-- Compare task checks, runner failures and grader errors side by side. Wall time, estimated cost and prompt tokens cover the full attempt, including a warmup. See **History** for individual attempt details and saved comparisons. If a dashboard process exits unexpectedly, a previous in-progress comparison is shown as interrupted; it is not resumed.
+- Compare task checks, runner failures and grader errors side by side. Wall time, estimated cost and prompt tokens cover the full attempt, including a warmup. See **History** for individual attempts and saved comparisons. If the dashboard exits unexpectedly, the comparison is marked interrupted, not resumed.
+- To compare a profile across tasks, use the [pilot suite scorecard](suite-scorecard.md). The dashboard runs and reports one saved pair at a time.
 
 ## Save Dispatch once
 
