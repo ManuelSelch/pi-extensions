@@ -83,13 +83,19 @@ for (const condition of conditions) {
     const run = await replay(join(experiment, `${condition}.json`), join(experiment, `${mode}.json`), results);
     const { requests, seedEdits } = existsSync(join(run.artifactDir, 'events.jsonl')) ? await trace(run) : { requests: [], seedEdits: null };
     const measured = run.phases?.slice(cold ? 0 : 1) ?? [];
-    const first = requests.find(request => request.phase === (cold ? 0 : 1));
-    const firstPromptTokens = first && first.input + first.cacheRead + first.cacheWrite;
+    const [first, ...later] = requests.filter(request => request.phase >= (cold ? 0 : 1));
+    const promptTokens = request => request.input + request.cacheRead + request.cacheWrite;
+    const firstPromptTokens = first && promptTokens(first);
     const costs = measured.map(phase => phase.usage?.estimatedCostUsd);
+    const totals = measured.map(phase => phase.usage?.totalPromptTokens);
+    const totalPromptTokens = totals.length === 3 && totals.every(total => total != null) ? totals.reduce((a, b) => a + b, 0) : null;
+    const averagePromptTokensAfterFirst = totalPromptTokens != null && later.length
+      ? later.reduce((sum, request) => sum + promptTokens(request), 0) / later.length : null;
     const valid = run.outcome === 'passed' && measured.length === 3 && firstPromptTokens >= 220_000 && firstPromptTokens <= 260_000
       && (cold || first.cacheRead / firstPromptTokens >= 0.8);
     const outcome = {
       condition, mode, valid, outcome: run.outcome, firstPromptTokens, firstCacheRead: first?.cacheRead,
+      totalPromptTokens, averagePromptTokensAfterFirst,
       estimatedCostUsd: costs.length === 3 && costs.every(cost => cost != null) ? costs.reduce((a, b) => a + b, 0) : null,
       measuredMs: measured.length === 3 && measured.every(p => p.elapsedMs != null) ? measured.reduce((ms, p) => ms + p.elapsedMs, 0) : null,
       seedEdits, usage: run.usage, phases: run.phases, requests, report: join(run.artifactDir, 'result.json'),

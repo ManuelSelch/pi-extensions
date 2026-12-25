@@ -62,7 +62,9 @@ export async function replay(scenarioFile: string, profileFile: string, resultsD
     const completed = !result.agent.timedOut && !result.agent.error && result.agent.exitCode === 0 && phasesComplete &&
       metrics.invalidRecords === 0 && metrics.settled && metrics.stopReason === "stop";
     const usage = { ...metrics.usage, contextEdits: await readContextEdits(sessions) };
-    result.usage = completed ? usage : { ...usage, complete: false, estimatedCostUsd: null };
+    result.usage = completed ? usage : {
+      ...usage, complete: false, estimatedCostUsd: null, totalPromptTokens: null, averagePromptTokensAfterFirst: null,
+    };
     if (!completed) {
       result.outcome = result.agent.timedOut ? "agent_timeout" : "agent_failed";
       result.error = result.agent.error ?? (!result.agent.timedOut

@@ -56,6 +56,7 @@ function accumulate() {
   let unknownCost = false;
   let firstPromptTokens: number | null = null;
   let peakPromptTokens: number | null = null;
+  let laterAssistantPromptTokens = 0;
   let turns = 0;
   let missingUsage = 0;
   let invalidRecords = 0;
@@ -86,6 +87,7 @@ function accumulate() {
     for (const key of counters) tokens[key] += usage[key];
     const input = usage.input + usage.cacheRead + usage.cacheWrite;
     if (assistant && turns === 1) firstPromptTokens = input;
+    if (assistant && turns > 1) laterAssistantPromptTokens += input;
     peakPromptTokens = Math.max(peakPromptTokens ?? 0, input);
     if (!isNumber(usage.cost?.total) || (usage.cost.total === 0 && input + usage.output > 0)) unknownCost = true;
     else observedCost += usage.cost.total;
@@ -94,12 +96,15 @@ function accumulate() {
   function summarize() {
     const complete = settled && stopReason === "stop" && invalidRecords === 0;
     const status = complete ? "completed" : finished ? "failed" : started ? "incomplete" : "not_run";
+    const usageComplete = complete && missingUsage === 0;
     return {
       settled, stopReason, invalidRecords, status, contextEdits,
       usage: {
         ...tokens, turns, missingUsage, firstPromptTokens, peakPromptTokens,
-        complete: complete && missingUsage === 0,
-        estimatedCostUsd: complete && turns > 0 && missingUsage === 0 && !unknownCost ? observedCost : null,
+        totalPromptTokens: usageComplete && peakPromptTokens !== null ? tokens.input + tokens.cacheRead + tokens.cacheWrite : null,
+        averagePromptTokensAfterFirst: usageComplete && turns > 1 ? laterAssistantPromptTokens / (turns - 1) : null,
+        complete: usageComplete,
+        estimatedCostUsd: usageComplete && turns > 0 && !unknownCost ? observedCost : null,
       },
     };
   }

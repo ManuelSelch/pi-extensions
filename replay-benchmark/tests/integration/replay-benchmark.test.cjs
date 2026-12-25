@@ -133,6 +133,7 @@ test('forks the frozen session and measures the first new request, not the later
     fs.writeFileSync('value.txt', 'fixed\\n');
     fs.writeFileSync('added.txt', 'follow-up output');
     ${completion}
+    console.log(JSON.stringify({type: 'compaction_end', result: { usage: {input: 100, output: 4, cacheRead: 0, cacheWrite: 5, cost: {total: 0.02}} }}));
     ${completion.replace('cacheRead: 10', 'cacheRead: 200')}
   `, 5, true);
   const seed = path.join(task.root, 'seed.jsonl');
@@ -144,9 +145,29 @@ test('forks the frozen session and measures the first new request, not the later
 
   assert.equal(result.usage.firstPromptTokens, 35);
   assert.equal(result.usage.peakPromptTokens, 225);
+  assert.equal(result.usage.totalPromptTokens, 365);
+  assert.equal(result.usage.averagePromptTokensAfterFirst, 225);
   assert.equal(result.phases[1].usage.firstPromptTokens, 225);
+  assert.equal(result.phases[1].usage.totalPromptTokens, 330);
+  assert.equal(result.phases[1].usage.averagePromptTokensAfterFirst, null);
   assert.equal(result.usage.turns, 2);
   assert.equal(fs.readFileSync(seed, 'utf8'), '{"type":"session"}\n');
+});
+
+test('does not report cumulative context as complete when a request lacks usage', t => {
+  const task = fixture(t, `
+    const fs = require('node:fs');
+    fs.writeFileSync('value.txt', 'fixed\\n');
+    fs.writeFileSync('added.txt', 'output');
+    console.log(JSON.stringify({type: 'message_end', message: {role: 'assistant', stopReason: 'toolUse'}}));
+    ${completion}
+  `);
+
+  const result = report(task.run(), 0);
+
+  assert.equal(result.usage.peakPromptTokens, 35);
+  assert.equal(result.usage.totalPromptTokens, null);
+  assert.equal(result.usage.averagePromptTokensAfterFirst, null);
 });
 
 test('does not grade when the follow-up did not run', t => {
