@@ -8,7 +8,7 @@ export const scenarioCount = (count: number) => `${count} ${count === 1 ? "scena
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
 const points = new Intl.NumberFormat(undefined, { signDisplay: "exceptZero", maximumFractionDigits: 1 });
 export const started = (run: SuiteSummary) => date.format(new Date(run.startedAt));
-export const scoreLabel = (delta: number) => `${points.format(delta)} ${Math.abs(delta) === 1 ? "point" : "points"} overall`;
+export const scoreLabel = (delta: number) => `${points.format(delta)} pp overall`;
 export const scoreColor = (delta: number) => delta < 0 ? "red" : delta > 0 ? "teal" : "gray";
 
 export function suiteStatus(run: SuiteSummary): [string, string] {

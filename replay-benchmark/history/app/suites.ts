@@ -3,11 +3,13 @@ import { lstat, open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { prepareSuiteRun, resolveSuite } from "../../app/suite.ts";
-import { suiteIdSchema, suiteReportSchema, suiteSummarySchema } from "../domain/suite.ts";
+import { digest } from "../../infra/catalog.ts";
+import { suiteIdSchema, suiteReportSchema, suiteRowSchema, suiteSummarySchema } from "../domain/suite.ts";
+import { readRun } from "../infra/reports.ts";
 import { ComparisonError } from "./comparisons.ts";
 
-const reportFields = suiteReportSchema.pick({ id: true, startedAt: true, status: true, schedule: true, rows: true, qualityDeltaPoints: true });
-const storedReport = reportFields.extend({ snapshot: z.object({
+const reportFields = suiteReportSchema.pick({ id: true, startedAt: true, status: true, schedule: true, qualityDeltaPoints: true });
+const storedReport = reportFields.extend({ rows: z.array(suiteRowSchema), snapshot: z.object({
   baseline: z.object({ public: suiteReportSchema.shape.baseline }),
   candidate: z.object({ public: suiteReportSchema.shape.candidate }),
   scenarios: z.array(z.object({ public: suiteReportSchema.shape.scenarios.element })),
@@ -15,6 +17,23 @@ const storedReport = reportFields.extend({ snapshot: z.object({
 }) });
 
 type Job = { id?: string; abort: AbortController; done?: Promise<void> };
+const roles = ["baseline", "candidate"] as const;
+const modelKeys = ["Provider", "Model", "Thinking"];
+type PromptSummary = { median: number | null; samples: number };
+const unavailable: PromptSummary = { median: null, samples: 0 };
+
+function comparisonKey(snapshot: z.infer<typeof storedReport>["snapshot"]) {
+  const { baseline, candidate, scenarios, perProfile } = snapshot;
+  const settings = modelKeys.map(key => baseline.public.settings[key]);
+  if (settings.some(setting => !setting) || modelKeys.some((key, index) => candidate.public.settings[key] !== settings[index])) return null;
+  return digest([baseline.public.id, baseline.public.revision, settings, perProfile, scenarios.map(({ public: scenario }) => scenario.revision)]);
+}
+
+function promptSummary(values: number[]): PromptSummary {
+  if (!values.length) return unavailable;
+  const sorted = values.sort((a, b) => a - b);
+  return { median: (sorted[Math.floor(sorted.length / 2)] + sorted[Math.floor((sorted.length - 1) / 2)]) / 2, samples: sorted.length };
+}
 
 export function createSuites(results: string, file = join(results, "replay-pilot-suite.json"), scenarioBusy: () => boolean) {
   const folder = join(results, ".replay-suites");
@@ -31,6 +50,8 @@ export function createSuites(results: string, file = join(results, "replay-pilot
       total: report.schedule.length, graderErrors: attempts.filter(attempt => attempt.outcome === "grader_error").length,
       baseline: snapshot.baseline.public, candidate: snapshot.candidate.public,
       scenarios: snapshot.scenarios.map(scenario => scenario.public), perProfile: snapshot.perProfile,
+      comparisonKey: comparisonKey(snapshot),
+      rows: report.rows.map(row => ({ ...row, promptTokens: { baseline: unavailable, candidate: unavailable } })),
     };
   }
 
@@ -61,7 +82,18 @@ export function createSuites(results: string, file = join(results, "replay-pilot
   async function get(id: string) {
     const report = await read(id);
     if (!report) throw new ComparisonError(404, "Suite run not found.");
-    return report;
+    if (report.status === "running" || report.status === "cancelling") return report;
+    const rows = await Promise.all(report.rows.map(async row => {
+      const byRole = { baseline: [] as number[], candidate: [] as number[] };
+      for (const attempt of row.attempts) {
+        const run = await readRun(results, attempt.runId).catch(() => undefined);
+        if (run?.scenario === row.id && run.profile === report[attempt.role].id
+          && run.outcome === attempt.outcome && run.totalPromptTokens !== null) byRole[attempt.role].push(run.totalPromptTokens);
+      }
+      const [baseline, candidate] = roles.map(role => promptSummary(byRole[role]));
+      return { ...row, promptTokens: { baseline, candidate } };
+    }));
+    return { ...report, rows };
   }
 
   return {

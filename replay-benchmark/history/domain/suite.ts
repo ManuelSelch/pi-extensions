@@ -23,12 +23,16 @@ const profileScore = z.object({ role, passed: count, scored: count, wallSamples:
 });
 export const suiteSummarySchema = z.object({
   id: suiteIdSchema, startedAt: z.iso.datetime(), status, finished: count, total: count, graderErrors: count,
-  baseline: publicProfileSchema, candidate: publicProfileSchema, qualityDeltaPoints: z.number().nullable(),
+  baseline: publicProfileSchema, candidate: publicProfileSchema, qualityDeltaPoints: z.number().nullable(), comparisonKey: revision.nullable(),
 });
 export const suiteListSchema = z.array(suiteSummarySchema);
+export const suiteRowSchema = z.object({
+  id: keySchema, revision, attempts: z.array(attempt), profiles: z.array(profileScore), qualityDeltaPoints: z.number().nullable(),
+});
+const promptMetric = z.object({ median: z.number().nullable(), samples: count });
 export const suiteReportSchema = suiteSummarySchema.extend({
   scenarios: inputs.shape.scenarios, perProfile: perProfileSchema, schedule: z.array(step),
-  rows: z.array(z.object({ id: keySchema, revision, attempts: z.array(attempt), profiles: z.array(profileScore), qualityDeltaPoints: z.number().nullable() })),
+  rows: z.array(suiteRowSchema.extend({ promptTokens: z.object({ baseline: promptMetric, candidate: promptMetric }) })),
 });
 export type SuitePlan = z.infer<typeof suitePlanSchema>;
 export type SuiteSummary = z.infer<typeof suiteSummarySchema>;

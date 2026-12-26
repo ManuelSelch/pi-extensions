@@ -28,6 +28,12 @@ node replay-benchmark/cli.ts suite ../private-replay-results/replay-pilot-suite.
 - Remove `--plan` to run. CLI and dashboard use the same runner. It alternates which profile goes first across rounds and scenarios, stops if a pinned input changes, and writes a checkpoint to `.replay-suites/suite-*/suite.json` before launch and after each attempt. Refresh **Suite results** by reloading the dashboard after a standalone CLI run. Don't run the CLI and dashboard against the same results directory concurrently.
 - The report scores pass, task failure and agent timeout. Grader/runner errors, cancelled attempts and ambiguous agent failures leave rows incomplete and suppress the suite headline. Exit `0` means every attempt passed, `1` means review a failure or incomplete run, and `2` means input or suite execution error. See the run IDs and named checks before deciding whether a candidate regressed.
 
+## Compare saved runs
+
+- In **Suite results**, choose a reference and up to three saved profiles or revisions. The charts only compare matching pinned scenarios (including order and grader), original baseline revision, repeat count, and declared **Provider**, **Model**, and **Thinking** settings. Other runs remain available individually.
+- **Pass rate** averages scenario pass rates equally. **Agent time** and **Prompt tokens** use per-scenario medians; the overall view shows the median of relative changes against the reference. It does not sum unlike scenarios or mix pass rate with efficiency.
+- Prompt tokens come from the individual attempt reports and include uncached input, cache reads and cache writes. Missing measurements are unavailable, not zero. Each series represents one saved run, not pooled repeats across runs.
+
 ## What to report
 
 | Scenario and condition | Baseline passes / scored | Candidate passes / scored | Cost change | Wall-time change | Exceptions |

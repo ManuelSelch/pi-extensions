@@ -58,7 +58,7 @@ node replay-benchmark/history/cli.ts ../private-replay-results
 - Open [http://127.0.0.1:5185/](http://127.0.0.1:5185/). The optional second CLI argument sets the port.
 - The Pi Chat preview can embed the dashboard when the server is started with Pi Chat’s `PI_CHAT_HOST` and `PI_CHAT_PORT`. Only that exact loopback origin can frame it; without a valid local configuration, use the direct link. Embedding doesn’t grant the parent access to comparison endpoints.
 - **Run suite** reads `replay-pilot-suite.json` from the results directory. **Run scenario** uses the dashboard catalog, which can be set with the third CLI argument. To use a different suite file, pass it as the fourth argument after the catalog.
-- **Suite results** lists the newest saved suite runs, with per-scenario pass counts, attempt exceptions, observed agent time and estimated cost per pass. Single-scenario diagnostics and the old attempt history aren’t listed. Existing files are not changed or deleted.
+- **Suite results** [compares saved profile revisions](suite-scorecard.md#compare-saved-runs) by pass rate, agent time, and prompt tokens. Open a saved run for its attempt outcomes and estimated cost per pass. Single-scenario diagnostics and the old attempt history aren’t listed; existing files are not changed or deleted.
 - The [dashboard server](../history/server.ts) binds to loopback. It exposes only public fields from reports and requires the dashboard origin to launch or cancel a run. Stderr, transcripts, patches, raw snapshots and artifact paths aren’t served.
 
 ## What is measured

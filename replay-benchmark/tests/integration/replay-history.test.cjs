@@ -2,7 +2,7 @@ const { beforeEach, test } = require("node:test");
 const { HistoryDriver } = require("./support/history-driver.cjs");
 const { ComparisonDriver } = require("./support/comparison-driver.cjs");
 const assert = require("node:assert/strict");
-const { rm, writeFile } = require("node:fs/promises");
+const { readFile, rm, writeFile } = require("node:fs/promises");
 const { spawnSync } = require('node:child_process');
 const { join } = require('node:path');
 
@@ -159,6 +159,63 @@ test('loads one local suite, pins the plan, and reopens only suite results after
   await history.restart();
   assert.deepEqual((await bench.request(`/suites/${report.id}`)).data, report);
   assert.deepEqual((await bench.request('/suites')).data.map(run => run.id), [report.id]);
+});
+
+test('compares matching suite runs across candidate revisions and measures prompt tokens from saved attempts', async () => {
+  const bench = await ComparisonDriver.prepare(history, { usage: true });
+  async function run() {
+    const plan = await savedSuite(history, bench, ['dispatch']);
+    const launch = await bench.request('/suites', { revision: plan.revision });
+    assert.equal(launch.status, 201);
+    return waitForSuite(bench, launch.data.id, 'complete');
+  }
+  const first = await run();
+  assert.match(first.comparisonKey, /^[a-f0-9]{64}$/);
+  assert.deepEqual(first.rows[0].promptTokens, { baseline: { median: 35, samples: 1 }, candidate: { median: 35, samples: 1 } });
+  const catalog = JSON.parse(await readFile(bench.catalogFile, 'utf8'));
+  catalog.profiles[1].settings.Policy = 'new pruning settings';
+  await writeFile(bench.catalogFile, JSON.stringify(catalog));
+  const second = await run();
+  assert.notEqual(second.candidate.revision, first.candidate.revision);
+  assert.equal(second.comparisonKey, first.comparisonKey);
+  catalog.scenarios[0].condition = 'Different cache condition';
+  await writeFile(bench.catalogFile, JSON.stringify(catalog));
+  const changedScenario = await run();
+  assert.notEqual(changedScenario.comparisonKey, first.comparisonKey);
+  catalog.profiles[1].settings.Model = 'Different model';
+  await writeFile(bench.catalogFile, JSON.stringify(catalog));
+  assert.equal((await run()).comparisonKey, null);
+  assert.deepEqual((await bench.request('/suites')).data.slice(-2).map(item => item.comparisonKey), [first.comparisonKey, first.comparisonKey]);
+  assert.doesNotMatch(JSON.stringify(first), /REPLAY_FIXTURE_MODE|artifactDir|agent\.cjs/);
+  const oldAttempt = first.rows[0].attempts.find(attempt => attempt.role === 'baseline');
+  await rm(join(history.results, oldAttempt.runId, 'result.json'));
+  const partial = (await bench.request(`/suites/${first.id}`)).data;
+  assert.deepEqual(partial.rows[0].promptTokens.baseline, { median: null, samples: 0 });
+  assert.equal(partial.qualityDeltaPoints, first.qualityDeltaPoints);
+});
+
+test('normalizes overall speed and tokens by scenario and leaves incomplete scores unavailable', async () => {
+  const { suiteOverall, scenarioMetric } = await import('../../history/domain/suite-comparison.ts');
+  const report = {
+    comparisonKey: 'same', status: 'complete', perProfile: 3,
+    scenarios: [{ id: 'short' }, { id: 'medium' }, { id: 'long' }],
+    rows: [
+      ['short', 3, 10, 5, 100, 25], ['medium', 2, 20, 20, 200, null], ['long', 3, 1000, 900, 2000, 1500],
+    ].map(([id, passed, a, b, tokensA, tokensB]) => ({ id,
+      profiles: [{ role: 'baseline', passed: 3, scored: 3, medianAgentMs: a, wallSamples: 3 },
+        { role: 'candidate', passed, scored: 3, medianAgentMs: b, wallSamples: 3 }],
+      promptTokens: { baseline: { median: tokensA, samples: 3 }, candidate: { median: tokensB, samples: tokensB === null ? 0 : 3 } },
+    })),
+  };
+  const ref = { run: report, role: 'baseline' };
+  const candidate = { run: report, role: 'candidate' };
+  assert.equal(Math.round(suiteOverall(candidate, ref, 'pass') * 10) / 10, 88.9);
+  assert.equal(Math.round(suiteOverall(candidate, ref, 'time')), -10);
+  assert.equal(suiteOverall(candidate, ref, 'tokens'), null);
+  assert.equal(scenarioMetric(candidate, 'short', 'tokens').value, 25);
+  assert.equal(suiteOverall(candidate, { ...ref, run: { ...report, comparisonKey: 'different' } }, 'time'), null);
+  report.rows[0].profiles[1].scored = 2;
+  assert.equal(suiteOverall(candidate, ref, 'pass'), null);
 });
 
 test('run scenario and run suite cannot overlap; cancelling keeps the saved suite and skips queued work', async () => {

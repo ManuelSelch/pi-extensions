@@ -192,8 +192,8 @@ export function Dashboard() {
         </Tabs.Panel>
         <Tabs.Panel value="results" className="pt-6">
           <h1 className="mb-4 text-2xl font-bold tracking-tight sm:text-[35px]">Suite results</h1>
-          {resultId ? <SavedSuiteScorecard key={resultId} id={resultId} back={() => setResultId(undefined)} />
-            : <SuiteResults runs={suite.runs} unavailable={suite.listError} open={viewScorecard} review={() => setTab("suite")} refresh={suite.refreshList} />}
+          <div hidden={!!resultId}><SuiteResults runs={suite.runs} unavailable={suite.listError} open={viewScorecard} review={() => setTab("suite")} refresh={suite.refreshList} /></div>
+          {resultId && <SavedSuiteScorecard key={resultId} id={resultId} back={() => setResultId(undefined)} />}
         </Tabs.Panel>
       </Tabs>
     </main>

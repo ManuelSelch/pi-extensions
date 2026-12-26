@@ -5,6 +5,7 @@ import type { SuiteReport, SuiteSummary } from "../../domain/suite";
 import { heading } from "./presentation";
 import { suiteApi } from "./suite-api";
 import { SuiteScorecard, SuiteStatus } from "./SuiteScorecard";
+import { SuiteComparison } from "./SuiteComparison";
 import { scoreLabel, started, suiteCard, suiteHead, suiteTable } from "./suite-presentation";
 import { suiteIsLive } from "./use-suites";
 
@@ -18,11 +19,11 @@ export function SuiteResults({ runs, unavailable, open, review, refresh }: {
     <div className={suiteHead}><h2 className={heading}>No suite runs yet</h2><Button variant="light" onClick={review}>Go to Run suite</Button></div>
     <p className="text-sm text-muted">Results appear here after a suite run ends.</p>
   </section>;
-  return <section className={suiteCard} aria-label="Saved suite runs">
-    <h2 className={heading}>Benchmark suite</h2>
+  return <div className="grid gap-3"><SuiteComparison runs={saved} /><section className={suiteCard} aria-label="Saved suite runs">
+    <h2 className={heading}>Saved runs</h2>
     <Table.ScrollContainer minWidth={700}><Table className={suiteTable} horizontalSpacing="md" verticalSpacing="sm" aria-label="Suite runs, newest first">
       <Table.Thead><Table.Tr><Table.Th>Started</Table.Th><Table.Th>Profiles</Table.Th><Table.Th>Status</Table.Th>
-        <Table.Th>Result</Table.Th><Table.Th aria-label="Scorecard" /></Table.Tr></Table.Thead>
+        <Table.Th>Pass-rate change</Table.Th><Table.Th aria-label="Scorecard" /></Table.Tr></Table.Thead>
       <Table.Tbody>{saved.map(run => <Table.Tr key={run.id}>
         <Table.Th scope="row"><time dateTime={run.startedAt}>{started(run)}</time></Table.Th>
         <Table.Td>{run.baseline.name} vs {run.candidate.name}</Table.Td><Table.Td><SuiteStatus run={run} /></Table.Td>
@@ -32,7 +33,7 @@ export function SuiteResults({ runs, unavailable, open, review, refresh }: {
           aria-label={`View scorecard for ${started(run)}`} onClick={() => open(run.id)}>View scorecard</Button></Table.Td>
       </Table.Tr>)}</Table.Tbody>
     </Table></Table.ScrollContainer>
-  </section>;
+  </section></div>;
 }
 
 export function SavedSuiteScorecard({ id, back }: { id: string; back: () => void }) {

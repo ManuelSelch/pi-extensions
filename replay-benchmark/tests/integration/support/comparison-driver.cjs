@@ -5,7 +5,7 @@ const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 
 class ComparisonDriver {
-  static async prepare(history, { wait = false } = {}) {
+  static async prepare(history, { wait = false, usage = false } = {}) {
     const driver = new ComparisonDriver(history);
     const folder = await mkdtemp(join(history.dir, 'dispatch-'));
     const repo = join(folder, 'repository');
@@ -17,7 +17,8 @@ class ComparisonDriver {
     git('-c', 'user.name=Replay', '-c', 'user.email=replay@example.test', 'commit', '-qm', 'Fixture');
     driver.prompt = join(folder, 'prompt.md');
     await writeFile(driver.prompt, 'Keep the right answer');
-    const complete = `console.log(JSON.stringify({type:'message_end',message:{role:'assistant',stopReason:'stop'}}));\nconsole.log(JSON.stringify({type:'agent_settled',aborted:false}));`;
+    const accounting = usage ? `,usage:{input:20,output:4,cacheRead:10,cacheWrite:5,cost:{total:0.02}}` : '';
+    const complete = `console.log(JSON.stringify({type:'message_end',message:{role:'assistant',stopReason:'stop'${accounting}}}));\nconsole.log(JSON.stringify({type:'agent_settled',aborted:false}));`;
     const agent = join(folder, 'agent.cjs');
     driver.started = join(folder, 'started');
     const behavior = wait ? `fs.appendFileSync(${JSON.stringify(driver.started)}, 'started\\n'); setInterval(() => {}, 50);` : complete;
@@ -39,7 +40,7 @@ class ComparisonDriver {
     for (const [id, mode] of [['baseline', 'ok'], ['candidate', 'bad'], ['broken', 'broken']]) {
       const file = await config(id, { id, command: [process.execPath, '{profileDir}/agent.cjs'], env: { REPLAY_FIXTURE_MODE: mode } });
       const name = { baseline: 'Fixture baseline', candidate: 'Fixture pruning', broken: 'Broken fixture' }[id];
-      profiles.push({ file, name, settings: { Model: 'Fixture', Policy: mode }, dependencies: [] });
+      profiles.push({ file, name, settings: { Provider: 'local', Model: 'Fixture', Thinking: 'off', Policy: mode }, dependencies: [] });
     }
     driver.scenarioFile = scenarios[0].file;
     driver.candidateFile = profiles[1].file;
