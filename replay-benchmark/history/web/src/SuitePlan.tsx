@@ -28,10 +28,10 @@ export function SuitePlan({ plan, latest, busy, blocked, launch, view }: {
           </dl> : <p className="text-xs text-muted">No matching settings listed</p>}
         </section>
       </div>
-      <Table.ScrollContainer minWidth={490}><Table className={suiteTable} horizontalSpacing="md" verticalSpacing="sm" aria-label="Planned attempts by scenario">
-        <Table.Thead><Table.Tr><Table.Th>Scenario</Table.Th><Table.Th>Condition</Table.Th><Table.Th>Attempts per profile</Table.Th></Table.Tr></Table.Thead>
+      <Table.ScrollContainer minWidth={280}><Table className={suiteTable} horizontalSpacing="md" verticalSpacing="sm" aria-label="Planned attempts by scenario">
+        <Table.Thead><Table.Tr><Table.Th>Scenario</Table.Th><Table.Th>Attempts per profile</Table.Th></Table.Tr></Table.Thead>
         <Table.Tbody>{plan.scenarios.map(scenario => <Table.Tr key={scenario.id}><Table.Th scope="row">{scenario.name}</Table.Th>
-          <Table.Td>{scenario.condition}</Table.Td><Table.Td>{plan.perProfile} each</Table.Td></Table.Tr>)}</Table.Tbody>
+          <Table.Td>{plan.perProfile} each</Table.Td></Table.Tr>)}</Table.Tbody>
       </Table></Table.ScrollContainer>
       <div className={`${suiteHead} border-t border-line pt-3`}>
         <div className="text-sm"><strong>{scenarioCount(plan.scenarios.length)}, {plan.attempts} attempts</strong>
