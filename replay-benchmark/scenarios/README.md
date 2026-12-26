@@ -1,6 +1,6 @@
 # Replay scenario catalogue
 
-- **Runnable** means a fixture and independent grader exist. Local prerequisites still apply. The [pilot catalog](pilot-catalog.example.json) registers all three in the CLI suite and dashboard.
+- **Runnable** means a fixture and independent grader exist. Local prerequisites still apply. The [pilot catalog](pilot-catalog.example.json) registers the initial three scenarios in the CLI suite and dashboard.
 - **Probes** explain a mechanism, not overall quality. **Drafts** are not eligible for suite scores.
 - Before a paid run, confirm each grader rejects the starting tree and accepts a known-good submission. Pin the fixture, prompt, grader, and starting commit. Keep held-out graders and seeds outside the agent checkout.
 - Start with the [pilot suite and scorecard](../docs/suite-scorecard.md), then use the [scenario runbooks](runbooks.md).
@@ -35,6 +35,12 @@
 - **What it doesn’t tell you:** General coding quality or how often provider cache hits occur. **Dispatch (warm cache)** sends a warmup; the dashboard label alone does not establish a cache hit. Cold and warm conditions are one task family.
 - **Prerequisites:** Prepared local fixture and profiles, Node 24+, and Pi with `--fork`. [Save Dispatch for the dashboard](../docs/comparisons.md#save-dispatch-once).
 
+### TIME-5: Combined report filters
+
+- **What it checks:** Period, customer, team, and project filters intersect. Changing the period or clearing a filter preserves the other selections. The grader checks exact row IDs, duration, and rate totals against local synthetic data.
+- **Scope:** Compiles the real report feature and view with an independent Swift test host. It checks report results, not visual layout or a live Kimai connection.
+- **Prerequisites:** Local businessToGo Time checkout, macOS, and Xcode. [Prompt](time-5-report-filters/prompt.md), [manifest](time-5-report-filters/scenario.json), [grader controls](runbooks.md#time-5-combined-report-filters). Not in the pilot suite.
+
 ## Diagnostic probes
 
 ### Codex policy experiment
@@ -49,7 +55,6 @@
 
 | Draft | Use when | Missing before scoring |
 | --- | --- | --- |
-| [TIME-5: Combined report filters](time-5-report-filters/prompt.md) | Cross-layer filtering and empty intersections | Verify the proposed commit; add a fixed clock, synthetic rows, and an independent macOS/Xcode checker. |
 | [PIC-1: Restart troubleshooting](pic-1-restart-diagnostics/prompt.md) | Distinguish an observed restart, a failed build or install, and missing confirmation | Pin the starting commit and fake the lifecycle boundary; do not signal a live server. |
 | [ASM-28: Staged pickup](asm-28-staged-pickup/prompt.md) | Track quantities through multiple preparation and pickup stages | Pin the starting commit and add a disposable Odoo grader for conservation and the final close. |
 

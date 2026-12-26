@@ -1,0 +1,15 @@
+{
+  "id": "time-5-report-filters",
+  "repository": { "env": "REPLAY_TIME_REPOSITORY" },
+  "start": "40919657dfcb4535dd0077fc00ce79cafd8b72c4",
+  "prompt": "prompt.md",
+  "timeoutSeconds": 600,
+  "checks": [
+    {
+      "id": "report-filter-results",
+      "command": ["node", "{fixtureDir}/check.mjs"],
+      "timeoutSeconds": 120,
+      "failureExitCode": 10
+    }
+  ]
+}

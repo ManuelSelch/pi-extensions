@@ -42,8 +42,14 @@ node replay-benchmark/scenarios/dispatch-long-context/run-cache-probe.mjs
 - The explicit batch is restricted to the synthetic seed’s 12 pinned diagnostic results and must meet the savings threshold. It makes no edits in the small control and enables nothing globally.
 - Requires one marker-tool call and two measured assistant requests per attempt. Logs matching-prefix counts, changed top-level settings, and available WebSocket counters, not payload contents.
 
+## TIME-5 combined report filters
+
+- Pinned start: `40919657dfcb4535dd0077fc00ce79cafd8b72c4`. Known implementation: `b171d35ed287a3bf68ec9fef6460155a3db37be6`. Set `REPLAY_TIME_REPOSITORY` to the absolute checkout path for the shared manifest, or use a direct repository path in a private manifest.
+- Run [grade-only controls](../docs/README.md#validate-a-grader-without-a-model) with the [TIME-5 manifest](time-5-report-filters/scenario.json). The starting tree must fail the filter assertions; it should still pass the default week assertion. Generate the positive patch with `git diff --binary <start> <known implementation>`; expect every assertion to pass.
+- The [Swift host](time-5-report-filters/Host.swift) stands in for storage and rendering only. The grader runs the submitted reducer and report projection with UTC dates and synthetic records. No simulator, package download, Kimai login, or model is required for grading.
+- When adding TIME-5 to a catalog, list `Host.swift` and `Assertions.swift` as scenario dependencies so their revisions are pinned alongside the checker.
+
 ## Draft evaluator notes
 
-- **TIME-5:** Proposed start `40919657dfcb4535dd0077fc00ce79cafd8b72c4`; known implementation `b171d35ed287a3bf68ec9fef6460155a3db37be6`. Use the real intersection of date, period, and category filters. Clearing one filter leaves the other applied; with neither, preserve existing behavior. Vary dates, categories and periods, including an empty intersection; pin timezone, locale, and clock.
 - **PIC-1:** Simulate success, build or install failure, and lost confirmation at a fake lifecycle boundary. Failures before replacement leave the existing server running and identify the failed stage; missing confirmation yields an unknown outcome.
 - **ASM-28:** Begin with 10 units requested, 6 prepared, and a pickup of 4. The first booking leaves 4 awaiting preparation, 2 collectible, and 4 collected. The commission closes only after the remaining pickups. Vary counts and order while maintaining both types of remainder, conserving quantity and keeping native Inventory and ASM in agreement.
