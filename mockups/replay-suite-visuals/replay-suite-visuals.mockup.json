@@ -1,0 +1,13 @@
+{
+  "label": "Suite results charts",
+  "revision": "2",
+  "status": "approved",
+  "approvedVariant": "default",
+  "variants": [{ "value": "default", "label": "Default" }],
+  "states": [
+    { "value": "compare", "label": "Compare profiles" },
+    { "value": "scorecard", "label": "Scored run" },
+    { "value": "incomplete", "label": "Incomplete run" }
+  ],
+  "toggles": []
+}

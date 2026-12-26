@@ -65,7 +65,7 @@ export function ComparisonRun({ comparison, cancel, rerun, review }: {
               const current = role === activeRole && i + 1 === activeRound;
               const outcome = item?.outcome ?? (current && active ? "Running" : current && cancelled ? "Cancelled" : active ? "Queued" : "Not started");
               return <li key={i}>
-                <span>Attempt {i + 1}</span><Badge variant="light" color={item ? colors[item.outcome] : outcome === "Running" ? "blue" : "gray"}>{outcome}</Badge>
+                <span>Attempt {i + 1}</span><Badge variant="light" color={item ? colors[item.outcome] : outcome === "Running" ? "blue" : "gray"}>{outcome === "Task failed" ? "Failed" : outcome}</Badge>
                 {item && <small>{item.detail}</small>}
               </li>;
             })}

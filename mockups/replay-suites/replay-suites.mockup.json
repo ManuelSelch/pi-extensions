@@ -1,0 +1,16 @@
+{
+  "label": "Run saved suite",
+  "revision": "4",
+  "status": "approved",
+  "approvedVariant": "default",
+  "variants": [{ "value": "default", "label": "Default" }],
+  "states": [
+    { "value": "setup", "label": "Review plan" },
+    { "value": "results", "label": "Suite results" },
+    { "value": "complete", "label": "Completed scorecard" },
+    { "value": "incomplete", "label": "Grader error" },
+    { "value": "empty", "label": "No suite runs yet" },
+    { "value": "unavailable", "label": "No saved suite" }
+  ],
+  "toggles": []
+}

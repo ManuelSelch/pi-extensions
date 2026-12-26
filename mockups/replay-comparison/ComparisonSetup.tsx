@@ -5,7 +5,9 @@ import { profiles, scenarios, type ProfileId, type ScenarioId, type Setup } from
 const scenarioOptions = Object.entries(scenarios).map(([value, item]) => ({ value, label: item.name }));
 const profileOptions = Object.entries(profiles).map(([value, item]) => ({ value, label: item.name }));
 
-export function ComparisonSetup({ setup, setSetup, launch }: { setup: Setup; setSetup: (setup: Setup) => void; launch: () => void }) {
+export function ComparisonSetup({ setup, setSetup, launch, launchLabel = "Run comparison" }: {
+  setup: Setup; setSetup: (setup: Setup) => void; launch: () => void; launchLabel?: string;
+}) {
   const scenario = scenarios[setup.scenarioId];
   const baseline = profiles[setup.baselineId];
   const candidate = profiles[setup.candidateId];
@@ -64,7 +66,7 @@ export function ComparisonSetup({ setup, setSetup, launch }: { setup: Setup; set
         </div>
         <div className="launch-bar" data-element="launch-summary">
           <div aria-live="polite"><strong>{setup.perProfile * 2} live attempts</strong><small>{setup.perProfile} per profile</small></div>
-          <Button type="submit" disabled={same} leftSection={<IconPlayerPlay size={16} />}>Run comparison</Button>
+          <Button type="submit" disabled={same} leftSection={<IconPlayerPlay size={16} />}>{launchLabel}</Button>
         </div>
       </div>
     </section>
