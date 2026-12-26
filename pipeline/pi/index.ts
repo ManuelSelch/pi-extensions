@@ -219,6 +219,8 @@ export default function pipelineExtension(pi: ExtensionAPI): void {
 		if (!ctx.hasUI) return;
 		const p = await pipeline(ctx);
 		if (shuttingDown || currentGeneration !== generation) return;
+		const automaticDisabled = await p.automaticRunsDisabled().catch(() => true);
+		if (shuttingDown || currentGeneration !== generation) return;
 		completionPipeline = p;
 		monitorRoot = p.root;
 		let local: PipelineStatus | undefined;
@@ -247,7 +249,7 @@ export default function pipelineExtension(pi: ExtensionAPI): void {
 			local = status;
 			render();
 			if (status && !shuttingDown && currentGeneration === generation) updateRemote();
-		}, undefined, {
+		}, undefined, automaticDisabled ? undefined : {
 			idle: () => !shuttingDown && ctx.isIdle(),
 			run: status => start(p, ctx, "all", undefined, { automatic: true, expectedSourceFingerprint: status.sourceFingerprint, expectedConfigFingerprint: status.configFingerprint }),
 			cancel: () => { const job = active.get(p.root); if (job?.automatic) job.controller.abort(); },

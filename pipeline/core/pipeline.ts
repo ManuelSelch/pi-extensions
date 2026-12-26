@@ -215,6 +215,12 @@ export async function sourceFingerprint(root: string, excludedDirectories: strin
 	return hash.digest("hex");
 }
 
+// Worktree-local host opt-out. It never grants approval or disables manual runs.
+export const automaticOptOut = "pi-pipeline-no-auto";
+export class PipelineBusyError extends Error {
+	readonly code = "PI_PIPELINE_BUSY";
+}
+
 export class Pipeline {
 	readonly configPath: string;
 	readonly storage: string;
@@ -237,12 +243,22 @@ export class Pipeline {
 		if (!(await stat(cwd)).isDirectory()) throw new Error("Suite cwd is not a directory");
 		return cwd;
 	}
+	async automaticRunsDisabled(): Promise<boolean> {
+		const path = await exec("git", ["rev-parse", "--path-format=absolute", "--git-path", automaticOptOut], { cwd: this.root })
+			.then(result => result.stdout.trim(), () => undefined);
+		if (!path) return false;
+		try { await lstat(path); return true; }
+		catch (error) {
+			if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+			throw error;
+		}
+	}
 	async acquire(): Promise<() => Promise<void>> {
 		await mkdir(this.storage, { recursive: true, mode: 0o700 });
 		const lock = join(this.storage, "lock");
 		try { await mkdir(lock); }
 		catch (error) {
-			if ((error as NodeJS.ErrnoException).code === "EEXIST") throw new Error(`Pipeline busy (run or configuration review). If Pi crashed, verify no run remains before removing ${lock}`);
+			if ((error as NodeJS.ErrnoException).code === "EEXIST") throw new PipelineBusyError(`Pipeline busy (run or configuration review). If Pi crashed, verify no run remains before removing ${lock}`);
 			throw error;
 		}
 		try { await writeFile(join(lock, "owner.json"), JSON.stringify({ pid: process.pid, root: this.root, startedAt: new Date().toISOString() })); }
@@ -339,6 +355,7 @@ export class Pipeline {
 	}
 	async run(selection = "all", options: RunOptions = {}): Promise<RunResult[]> {
 		if (options.signal?.aborted) throw new Error("Pipeline cancelled before execution");
+		if (options.automatic && await this.automaticRunsDisabled()) return [];
 		const release = await this.acquire();
 		try {
 			const config = await this.config();

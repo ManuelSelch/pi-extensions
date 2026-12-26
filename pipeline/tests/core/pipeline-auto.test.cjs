@@ -1,4 +1,5 @@
 const { test } = require('node:test');
+const { execFileSync } = require('node:child_process');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -32,6 +33,24 @@ function autoStatus() {
 function finished(status, clock, outcome = 'passed') {
   status.suites.unit = { suite: 'unit', outcome, sourceFingerprint: status.sourceFingerprint, configFingerprint: status.configFingerprint, changedDuringRun: false, startedAt: new Date(clock.now()).toISOString(), finishedAt: new Date(clock.now()).toISOString(), stale: false };
 }
+
+test('a worktree-local opt-out skips after-agent runs without affecting approved manual runs', async t => {
+  const f = await fixture(t);
+  const { Pipeline, automaticOptOut } = load();
+  const p = new Pipeline(f.root, f.cache);
+  const git = (...args) => execFileSync('git', args, { cwd: f.root, stdio: 'pipe' }).toString().trim();
+  git('init');
+  const c = config();
+  c.suites.unit.auto = 'after-agent';
+  await p.configure(c, async () => true);
+  assert.equal(await p.automaticRunsDisabled(), false);
+  await fs.writeFile(git('rev-parse', '--path-format=absolute', '--git-path', automaticOptOut), '');
+
+  assert.equal(await p.automaticRunsDisabled(), true);
+  assert.equal((await p.run('all', { automatic: true })).length, 0);
+  assert.equal((await p.status()).suites.unit.outcome, 'never');
+  assert.equal((await p.run('all'))[0].outcome, 'passed');
+});
 
 test('only approved opt-in suites run automatically; unchanged outcomes are skipped regardless of age', async t => {
   const f = await fixture(t); const { Pipeline } = load(); const p = new Pipeline(f.root, f.cache);
