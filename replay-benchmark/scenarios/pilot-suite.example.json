@@ -1,6 +1,6 @@
 {
   "catalog": "replay-pilot-catalog.json",
-  "scenarios": ["ext-1-kaneo-workflow", "asm-29-pickup-slip-v2", "dispatch-long-context-v1"],
+  "scenarios": ["ext-1-kaneo-workflow", "asm-29-pickup-slip-v2", "dispatch-long-context-v1", "pic-9-worktree-session"],
   "baseline": "pi-stock",
   "candidate": "pi-palimpsest",
   "perProfile": 3

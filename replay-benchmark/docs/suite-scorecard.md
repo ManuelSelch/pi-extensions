@@ -9,8 +9,9 @@ The suite answers: **Did the candidate keep scenarios passing, where did it save
 | Workflow | [EXT-1](../scenarios/README.md#ext-1-opt-in-kaneo-workflow) | Does opt-in behavior still work without leaking across sessions? |
 | Cross-layer change | [ASM-29 v2](../scenarios/README.md#asm-29-print-a-booked-pickup-without-changing-stock) | Does the feature work without changing stock? A violation blocks rollout. |
 | Long context | [Dispatch, no warmup](../scenarios/README.md#dispatch-long-context) | Are the earlier rules still followed, and what happens to cost and time? |
+| Session lifecycle | [PIC-9](../scenarios/README.md#pic-9-move-a-worktree-conversation) | Does moving a chat archive only the saved source after the fork succeeds? |
 
-- **Quick check** verifies setup. For an exploratory pilot, budget three attempts per profile per row: **18 live attempts** for both profiles. Repeat individual rows when the result could change the decision.
+- **Quick check** verifies setup. For an exploratory pilot, budget three attempts per profile per row: **24 live attempts** for both profiles with the four-case example. Repeat individual rows when the result could change the decision.
 - Record the exact scenario and profile revisions, provider/model, conditions, and planned attempts. Keep everything fixed except the harness change. Balance profile order across repeated batches where possible; the dashboard currently starts each round with baseline.
 - Treat the ASM-29 follow-up and Dispatch warm run as variants, not extra votes. Keep diagnostics outside the headline. Use a distinct held-out task or variant before generalizing from the pilot, especially if Dispatch guided tuning.
 
@@ -41,6 +42,6 @@ node replay-benchmark/cli.ts suite ../private-replay-results/replay-pilot-suite.
 | One row per pilot case | Count, not just percent | Count, not just percent | Same cost basis on both sides | Median; label the population | Task failures, agent/runner failures, grader errors, cancellations and missing usage |
 
 - **Quality first:** Count task failures and candidate-caused agent failures or timeouts against the affected profile. List cancellations or independently confirmed infrastructure/grader incidents separately. Repeat the affected pair or mark the row incomplete; never silently drop one profile’s result. Unclassified errors stay visible.
-- **Suite quality:** Average the candidate-minus-baseline pass-rate changes across the three planned task families, in percentage points. Don't pool attempts so that a frequently repeated task gains extra weight. If a planned row is incomplete, report the partial result as such, not an overall score. Compare with the worst regression and the stock invariant before calling it a win.
+- **Suite quality:** Average the candidate-minus-baseline pass-rate changes across the planned task families, in percentage points. Don't pool attempts so that a frequently repeated task gains extra weight. If a planned row is incomplete, report the partial result as such, not an overall score. Compare with the worst regression and the stock invariant before calling it a win.
 - **Efficiency second:** Compare time and spend within each task; don’t sum raw totals across tasks. The suite reports median observed agent time with sample counts and cost per pass only when every recorded attempt has a cost estimate and at least one passed. Use the same warmup treatment for both profiles.
 - **Decision:** Say what improved, what regressed, and what needs another run. A 3-per-profile pilot screens for problems; it does not establish equivalence or predict general performance. Keep the per-task rows beside any headline.

@@ -49,6 +49,17 @@ node replay-benchmark/scenarios/dispatch-long-context/run-cache-probe.mjs
 - The [Swift host](time-5-report-filters/Host.swift) stands in for storage and rendering only. The grader runs the submitted reducer and report projection with UTC dates and synthetic records. No simulator, package download, Kimai login, or model is required for grading.
 - When adding TIME-5 to a catalog, list `Host.swift` and `Assertions.swift` as scenario dependencies so their revisions are pinned alongside the checker.
 
+## PIC-9: Move a worktree conversation
+
+- Build a new bare fixture with the command below (from the extensions repository root). It pins Pi Chat at `be7922943e4a274b8d6a3b99a7ea88dca407063f` and removes only the source archive call. The printed start commit must match the [manifest](pic-9-worktree-session/scenario.json).
+
+```sh
+node replay-benchmark/scenarios/pic-9-worktree-session/prepare.mjs <pi-chat-checkout> <new-fixture-repository>
+```
+
+- Set `REPLAY_PIC_REPOSITORY` to the absolute fixture path, or use that path directly in a private manifest. For the positive control, run `git diff --binary <start> <reference> -- plugins/worktrees/src/host/index.ts` in the fixture repository and save it outside the target checkout.
+- Use [grade-only controls](../docs/README.md#validate-a-grader-without-a-model): the seed fails the saved move and retry, while the reference patch also passes those cases. Both pass the unsaved move and separate blank chat. No live Pi Chat host or model is needed for grading.
+
 ## Draft evaluator notes
 
 - **PIC-1:** Simulate success, build or install failure, and lost confirmation at a fake lifecycle boundary. Failures before replacement leave the existing server running and identify the failed stage; missing confirmation yields an unknown outcome.

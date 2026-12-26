@@ -26,6 +26,15 @@
       "checks": "Final label, lane, and receipt behavior match the early decisions.",
       "limits": "Does not establish cache behavior or general coding quality.",
       "dependencies": []
+    },
+    {
+      "file": "../extensions/replay-benchmark/scenarios/pic-9-worktree-session/scenario.json",
+      "name": "PIC-9: Move a worktree conversation",
+      "condition": "Seeded archive regression",
+      "use": "Check that moving a saved conversation leaves only its fork active.",
+      "checks": "Archive the original after successful activation or retry, but not on failure, unsaved moves, or blank-chat creation.",
+      "limits": "Exercises real Git and plugin code with a fake session boundary; does not check the sidebar or live history storage.",
+      "dependencies": []
     }
   ],
   "profiles": [

@@ -1,6 +1,6 @@
 # Replay scenario catalogue
 
-- **Runnable** means a fixture and independent grader exist. Local prerequisites still apply. The [pilot catalog](pilot-catalog.example.json) registers the initial three scenarios in the CLI suite and dashboard.
+- **Runnable** means a fixture and independent grader exist. Local prerequisites still apply. The [pilot catalog](pilot-catalog.example.json) registers the default scenarios in the CLI suite and dashboard.
 - **Probes** explain a mechanism, not overall quality. **Drafts** are not eligible for suite scores.
 - Before a paid run, confirm each grader rejects the starting tree and accepts a known-good submission. Pin the fixture, prompt, grader, and starting commit. Keep held-out graders and seeds outside the agent checkout.
 - Start with the [pilot suite and scorecard](../docs/suite-scorecard.md), then use the [scenario runbooks](runbooks.md).
@@ -40,6 +40,12 @@
 - **What it checks:** Period, customer, team, and project filters intersect. Changing the period or clearing a filter preserves the other selections. The grader checks exact row IDs, duration, and rate totals against local synthetic data.
 - **Scope:** Compiles the real report feature and view with an independent Swift test host. It checks report results, not visual layout or a live Kimai connection.
 - **Prerequisites:** Local businessToGo Time checkout, macOS, and Xcode. [Prompt](time-5-report-filters/prompt.md), [manifest](time-5-report-filters/scenario.json), [grader controls](runbooks.md#time-5-combined-report-filters). Not in the pilot suite.
+
+### PIC-9: Move a worktree conversation
+
+- **What it checks:** A successful move or retry activates the fork and archives the saved original in that order. A failed fork, an unsaved move, and a separate blank chat do not archive the original.
+- **Scope:** Real Git and submitted worktrees plugin, with a fake session runtime and archive store. It does not check the sidebar or persisted history in a live Pi Chat host.
+- **Prerequisites:** Local Pi Chat checkout with the pinned reference, Git, and the benchmark's Node dependencies. [Prompt](pic-9-worktree-session/prompt.md), [manifest](pic-9-worktree-session/scenario.json), [fixture and controls](runbooks.md#pic-9-move-a-worktree-conversation).
 
 ## Diagnostic probes
 

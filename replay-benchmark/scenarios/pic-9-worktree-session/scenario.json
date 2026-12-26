@@ -1,0 +1,15 @@
+{
+  "id": "pic-9-worktree-session",
+  "repository": { "env": "REPLAY_PIC_REPOSITORY" },
+  "start": "7dd96af9c7d1c29e4ae182406b1b894e338549de",
+  "prompt": "prompt.md",
+  "timeoutSeconds": 600,
+  "checks": [
+    {
+      "id": "worktree-session-lifecycle",
+      "command": ["node", "{fixtureDir}/check.mjs"],
+      "timeoutSeconds": 45,
+      "failureExitCode": 10
+    }
+  ]
+}
