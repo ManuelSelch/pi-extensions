@@ -11,12 +11,23 @@ export function SuitePlan({ plan, latest, busy, blocked, launch, view }: {
   return <div className="grid gap-3">
     <section className={suiteCard} aria-label="Saved suite plan">
       <div className={suiteHead}><h2 className={heading}>Benchmark suite</h2><Badge color="gray" variant="light">Saved suite</Badge></div>
-      <dl className="grid gap-2 text-sm sm:grid-cols-3">
-        <div className="rounded-lg bg-accent-wash px-3 py-2"><dt className="text-xs text-muted">Baseline</dt><dd className="font-semibold">{plan.baseline.name}</dd></div>
-        <div className="rounded-lg bg-accent-wash px-3 py-2"><dt className="text-xs text-muted">Candidate</dt><dd className="font-semibold">{plan.candidate.name}</dd></div>
-        <div className="rounded-lg bg-accent-wash px-3 py-2"><dt className="text-xs text-muted">Shared settings</dt>
-          {shared.length ? shared.map(([key, value]) => <dd key={key}>{key}: {value}</dd>) : <dd>No matching settings listed</dd>}</div>
-      </dl>
+      <div className="overflow-hidden rounded-lg border border-line">
+        <dl className="m-0 grid grid-cols-2 divide-x divide-line bg-accent-wash/60">
+          {(["baseline", "candidate"] as const).map(role => <div key={role} className="min-w-0 px-3 py-2.5">
+            <dt className="text-xs font-medium text-muted">{role === "baseline" ? "Baseline" : "Candidate"}</dt>
+            <dd className="m-0 mt-0.5 text-sm font-semibold wrap-anywhere">{plan[role].name}</dd>
+          </div>)}
+        </dl>
+        <section className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t border-line px-3 py-2" aria-label="Shared settings">
+          <h3 className="m-0 shrink-0 text-xs font-semibold">Shared settings</h3>
+          {shared.length ? <dl className="m-0 flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-xs">
+            {shared.map(([key, value]) => <div key={key} className="flex min-w-0 max-w-full items-baseline gap-x-1.5">
+              <dt className="min-w-0 wrap-anywhere text-muted">{key}</dt>
+              <dd className="m-0 min-w-0 font-medium wrap-anywhere">{value}</dd>
+            </div>)}
+          </dl> : <p className="text-xs text-muted">No matching settings listed</p>}
+        </section>
+      </div>
       <Table.ScrollContainer minWidth={490}><Table className={suiteTable} horizontalSpacing="md" verticalSpacing="sm" aria-label="Planned attempts by scenario">
         <Table.Thead><Table.Tr><Table.Th>Scenario</Table.Th><Table.Th>Condition</Table.Th><Table.Th>Attempts per profile</Table.Th></Table.Tr></Table.Thead>
         <Table.Tbody>{plan.scenarios.map(scenario => <Table.Tr key={scenario.id}><Table.Th scope="row">{scenario.name}</Table.Th>
