@@ -82,7 +82,7 @@ export function ComparisonSetup({ catalog, setup, setSetup, launch, busy }: {
         <div className={styles.launch}>
           <div aria-live="polite"><strong>{setup.perProfile * 2} live attempts</strong><small>{setup.perProfile} per profile</small></div>
           <Button type="submit" loading={busy} disabled={!scenario || !baseline || !candidate || same}
-            leftSection={<IconPlayerPlay size={16} />}>Run comparison</Button>
+            leftSection={<IconPlayerPlay size={16} />}>Run scenario</Button>
         </div>
       </div>
     </section>

@@ -1,7 +1,7 @@
 # Pi replay benchmark
 
 - Run one real Pi attempt against a pinned coding scenario, then grade its patch independently of the assistant's final answer.
-- Use the CLI for single attempts, grade-only controls and the [pilot suite](suite-scorecard.md). Use Pi Bench to review results and launch individual saved comparisons.
+- Use Pi Bench to run one saved suite or diagnose a single scenario. The CLI also supports single attempts, grade-only controls, and [suite runs](suite-scorecard.md).
 - Requires Node.js 24+, Git, and a Pi build with the `agent_settled` JSON event on macOS or Linux. It is not an auto-loaded Pi extension.
 
 ## Configure an attempt
@@ -57,12 +57,9 @@ node replay-benchmark/history/cli.ts ../private-replay-results
 
 - Open [http://127.0.0.1:5185/](http://127.0.0.1:5185/). The optional second CLI argument sets the port.
 - The Pi Chat preview can embed the dashboard when the server is started with Pi Chat’s `PI_CHAT_HOST` and `PI_CHAT_PORT`. Only that exact loopback origin can frame it; without a valid local configuration, use the direct link. Embedding doesn’t grant the parent access to comparison endpoints.
-- Pass a catalog as the third CLI argument to select your [pilot inputs](comparisons.md#configure-the-pilot). In **History**, use **Refresh** to pick up finished attempts from the CLI.
-- Filter the chart and run table by scenario and profile. Choose **All scenarios** for a separate plot and scale per scenario, using the same metric and profile colors throughout. **All profiles** works with either scenario scope. Medians are shown only for a single scenario.
-- Choose wall time, estimated cost, peak context, or total prompt tokens. Each plot shows up to 24 recent matching attempts for its scenario. Select a table row or chart point for run details. Results include any warmup; use the Codex `comparison.json` for warmup-excluded values.
-- Missing metrics are omitted from charts and shown as a dash in details; a measured zero is shown as zero. For saved reports with complete input/cache counters, total prompt tokens can be calculated even if the new fields were not recorded. Medians use passed runs.
-- History uses profile IDs in filters, charts, and run details. For example, `candidate` groups attempts with that ID regardless of the name shown in comparison setup.
-- The [dashboard server](../history/server.ts) binds to loopback and projects the public metrics and outcomes from completed `result.json` reports. Unfinished attempts without a final report are not listed; unreadable reports are counted and skipped. Stderr, transcripts, patches, raw snapshots and artifact paths aren’t served.
+- **Run suite** reads `replay-pilot-suite.json` from the results directory. **Run scenario** uses the dashboard catalog, which can be set with the third CLI argument. To use a different suite file, pass it as the fourth argument after the catalog.
+- **Suite results** lists the newest saved suite runs, with per-scenario pass counts, attempt exceptions, observed agent time and estimated cost per pass. Single-scenario diagnostics and the old attempt history aren’t listed. Existing files are not changed or deleted.
+- The [dashboard server](../history/server.ts) binds to loopback. It exposes only public fields from reports and requires the dashboard origin to launch or cancel a run. Stderr, transcripts, patches, raw snapshots and artifact paths aren’t served.
 
 ## What is measured
 

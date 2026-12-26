@@ -4,20 +4,23 @@ import { extname, join } from "node:path";
 import { readHistory } from "./infra/reports.ts";
 import { ComparisonError, createComparisons } from "./app/comparisons.ts";
 import { comparisonIdSchema, emptyRequestSchema, selectionSchema } from "./domain/comparison.ts";
+import { createSuites } from "./app/suites.ts";
+import { suiteIdSchema, suiteLaunchSchema } from "./domain/suite.ts";
 
 const media: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml",
 };
 
-export function createHistoryServer({ results, assets, piChat, catalog }: {
-  results: string; assets: string; catalog?: string; piChat?: { host?: string; port?: string };
+export function createHistoryServer({ results, assets, piChat, catalog, suite }: {
+  results: string; assets: string; catalog?: string; suite?: string; piChat?: { host?: string; port?: string };
 }) {
   const { host: chatHost, port: chatPort } = piChat ?? {};
   const frameAncestor = (chatHost === "127.0.0.1" || chatHost === "localhost") &&
     chatPort && /^[1-9][0-9]{0,4}$/.test(chatPort) && Number(chatPort) <= 65535
     ? `http://${chatHost}:${chatPort}` : "'none'";
-  const comparisons = createComparisons(results, catalog);
+  const comparisons = createComparisons(results, catalog, (): boolean => suites.busy());
+  const suites = createSuites(results, suite, (): boolean => comparisons.busy());
   const server = createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -28,6 +31,35 @@ export function createHistoryServer({ results, assets, piChat, catalog }: {
       return reply(res, 403, "Use the local dashboard URL");
     }
     const path = req.url?.split("?")[0];
+    const suiteRoute = path?.match(/^\/api\/suites(?:\/([\w-]+)(\/cancel)?)?$/);
+    if (path === "/api/suite-plan" || suiteRoute) {
+      const id = suiteRoute?.[1];
+      const cancel = suiteRoute?.[2];
+      const mayPost = path === "/api/suites" || cancel;
+      try {
+        if (id && !suiteIdSchema.safeParse(id).success) throw new ComparisonError(404, "Suite run not found.");
+        if (req.method === "GET" && !cancel) {
+          const data = path === "/api/suite-plan" ? await suites.plan() : id ? await suites.get(id) : await suites.list();
+          return json(res, 200, data);
+        }
+        if (req.method !== "POST" || !mayPost) {
+          res.setHeader("Allow", cancel ? "POST" : mayPost ? "GET, POST" : "GET");
+          return json(res, 405, { error: "Method not allowed." });
+        }
+        if (req.headers.origin !== `http://${host}`) return json(res, 403, { error: "Use the local dashboard URL." });
+        const body = await readRequest(req);
+        if (id) {
+          if (!emptyRequestSchema.safeParse(body).success) throw new ComparisonError(400, "Cancellation does not accept launch options.");
+          return json(res, 200, await suites.cancel(id));
+        }
+        const launch = suiteLaunchSchema.safeParse(body);
+        if (!launch.success) throw new ComparisonError(400, "Review the saved suite plan before starting it.");
+        return json(res, 201, await suites.launch(launch.data.revision));
+      } catch (error) {
+        if (error instanceof ComparisonError) return json(res, error.status, { error: error.message });
+        return json(res, 503, { error: "Couldn’t read or save suite data. Check the local suite file and its dependencies." });
+      }
+    }
     const comparisonRoute = path?.match(/^\/api\/comparisons(?:\/([\w-]+)(?:\/(cancel|rerun))?)?$/);
     if (path === "/api/comparison-catalog" || comparisonRoute) {
       const id = comparisonRoute?.[1];
@@ -80,7 +112,8 @@ export function createHistoryServer({ results, assets, piChat, catalog }: {
       reply(res, 404, "Dashboard asset not found. Build the dashboard first.");
     }
   });
-  return Object.assign(server, { stopComparisons: comparisons.shutdown });
+  async function stopRuns() { await Promise.all([comparisons.shutdown(), suites.shutdown()]); }
+  return Object.assign(server, { stopRuns });
 }
 
 async function readRequest(req: IncomingMessage): Promise<unknown> {

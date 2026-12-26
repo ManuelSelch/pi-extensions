@@ -20,7 +20,7 @@ export class ComparisonError extends Error {
   }
 }
 
-export function createComparisons(results: string, catalogFile?: string) {
+export function createComparisons(results: string, catalogFile?: string, suiteBusy: () => boolean = () => false) {
   const folder = join(results, ".replay-comparisons");
   let job: { record: RecordOnDisk; abort: AbortController; done?: Promise<void> } | undefined;
   let closing = false;
@@ -120,7 +120,7 @@ export function createComparisons(results: string, catalogFile?: string) {
         const run = await replayResolved({ scenario: snapshot.scenario.config, profile: profile.config }, results, { signal });
         const failed = run.checks.find(check => check.outcome === "failed");
         const errored = run.checks.find(check => check.outcome === "error" || check.outcome === "timeout");
-        const verdict = run.outcome === "passed" ? attempt(step, "passed", "All task checks passed")
+        const verdict = run.outcome === "passed" ? attempt(step, "passed", "All scenario checks passed")
           : errored ? attempt(step, "grader_error", `Check ${errored.id} ${errored.outcome === "timeout" ? "timed out" : "could not complete"}`)
           : run.outcome === "checks_failed" && failed ? attempt(step, "task_failed", `Check ${failed.id} failed`)
           : attempt(step, "runner_error", run.outcome === "agent_timeout" ? "Agent timed out" : "Runner or agent did not complete");
@@ -139,7 +139,7 @@ export function createComparisons(results: string, catalogFile?: string) {
   }
 
   async function start(snapshot: Snapshot, rerunOf?: string) {
-    if (job || closing) throw new ComparisonError(409, "A comparison is already running or the dashboard is shutting down.");
+    if (job || suiteBusy() || closing) throw new ComparisonError(409, "A scenario or suite is already running, or the dashboard is shutting down.");
     const record: RecordOnDisk = {
       id: randomUUID(), createdAt: new Date().toISOString(), status: "running", active: nextStep(0), snapshot, attempts: [], rerunOf,
     };
@@ -155,6 +155,7 @@ export function createComparisons(results: string, catalogFile?: string) {
   }
 
   return {
+    busy: () => job !== undefined,
     async catalog() {
       const catalog = await loadCatalog();
       return { scenarios: catalog.scenarios.map(item => item.public), profiles: catalog.profiles.map(item => item.public) };

@@ -1,6 +1,6 @@
 # Pilot suite scorecard
 
-The suite answers: **Did the candidate keep tasks passing, where did it save resources, and what regressed?** Use the CLI for the full suite and the dashboard for individual attempts.
+The suite answers: **Did the candidate keep scenarios passing, where did it save resources, and what regressed?** One saved suite lists all scenarios to benchmark against the same profiles.
 
 ## What to run
 
@@ -17,13 +17,15 @@ The suite answers: **Did the candidate keep tasks passing, where did it save res
 ## Run the pilot
 
 - [Configure the catalog and profiles](comparisons.md#configure-the-pilot). First run the grade-only controls for every planned scenario; don't start a paid ASM run until Docker and both controls work.
-- Preview the pinned revisions, schedule and total attempts without launching Pi:
+- In Pi Bench, open **Run suite** to review the saved plan. A launch is rejected if the reviewed plan changed. **Cancel suite** stops the active attempt and skips queued work.
+- Select **View scorecard** after a run ends to open its entry in **Suite results**. Past runs remain available after restarting. Diagnostic scenario runs and older attempt history are not shown.
+- From the CLI, preview the pinned revisions, schedule and total attempts without launching Pi:
 
 ```sh
 node replay-benchmark/cli.ts suite ../private-replay-results/replay-pilot-suite.json ../private-replay-results --plan
 ```
 
-- Remove `--plan` to run. The suite resolves all inputs before starting, reverses which profile goes first across rounds and rows, and stops if a pinned input changes. It saves the schedule, revisions, checks and scorecard after every attempt under `.replay-suites/`; individual attempts also appear in History.
+- Remove `--plan` to run. CLI and dashboard use the same runner. It alternates which profile goes first across rounds and scenarios, stops if a pinned input changes, and writes a checkpoint to `.replay-suites/suite-*/suite.json` before launch and after each attempt. Refresh **Suite results** by reloading the dashboard after a standalone CLI run. Don't run the CLI and dashboard against the same results directory concurrently.
 - The report scores pass, task failure and agent timeout. Grader/runner errors, cancelled attempts and ambiguous agent failures leave rows incomplete and suppress the suite headline. Exit `0` means every attempt passed, `1` means review a failure or incomplete run, and `2` means input or suite execution error. See the run IDs and named checks before deciding whether a candidate regressed.
 
 ## What to report

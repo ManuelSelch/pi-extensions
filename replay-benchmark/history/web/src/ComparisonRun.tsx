@@ -5,7 +5,7 @@ import { format } from "./presentation";
 import styles from "./comparison.module.css";
 
 const verdicts: Record<Attempt["outcome"], [string, string]> = {
-  passed: ["Passed", "teal"], task_failed: ["Task failed", "red"], runner_error: ["Runner error", "orange"],
+  passed: ["Passed", "teal"], task_failed: ["Failed", "red"], runner_error: ["Runner error", "orange"],
   grader_error: ["Grader error", "grape"], cancelled: ["Cancelled", "gray"],
 };
 export const statusLabels: Record<Comparison["status"], string> = {
@@ -34,11 +34,11 @@ export function ComparisonRun({ comparison, cancel, rerun, busy, anotherLive }: 
         <Badge variant="light" color={live ? "blue" : status === "complete" ? "teal" : "gray"}>{statusLabels[status]}</Badge>
         <strong>{finished} of {total} attempts finished</strong>
       </div>
-      {live && <Progress aria-label="Comparison progress" value={100 * finished / total} size="sm" />}
+      {live && <Progress aria-label="Scenario progress" value={100 * finished / total} size="sm" />}
       {status === "running" && active && <p>Running {comparison[active.role].name}, attempt {active.round} of {perProfile}</p>}
       {status === "cancelling" && <p>Stopping the active attempt. Queued attempts won’t start.</p>}
       {status === "cancelled" && <p>Finished attempts were kept.</p>}
-      {status === "interrupted" && <p>Dashboard stopped before the comparison finished. Saved attempts are shown.</p>}
+      {status === "interrupted" && <p>Dashboard stopped before the scenario run finished. Saved attempts are shown.</p>}
       {status === "error" && <p>Remaining attempts were not started.</p>}
     </div>
     <div className={styles.columns}>

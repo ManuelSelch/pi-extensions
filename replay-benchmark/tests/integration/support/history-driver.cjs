@@ -29,7 +29,7 @@ class HistoryDriver {
   }
 
   async close() {
-    await this.server.stopComparisons();
+    await this.server.stopRuns();
     if (this.server.listening) await new Promise(resolve => this.server.close(resolve));
   }
 

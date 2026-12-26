@@ -2,29 +2,33 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, Badge, Button, Tabs } from "@mantine/core";
 import { IconAlertTriangle, IconPlus, IconRefresh, IconTerminal2 } from "@tabler/icons-react";
 import type { ApiError, Catalog, Comparison } from "../../domain/comparison";
-import { ComparisonHistory } from "./ComparisonHistory";
 import { ComparisonRun, isLive } from "./ComparisonRun";
 import { ComparisonSetup, emptySetup, type Setup } from "./ComparisonSetup";
-import { HistoryScreen } from "./HistoryScreen";
 import { ComparisonRequestError, comparisonApi } from "./comparison-api";
+import { SuitePlan } from "./SuitePlan";
+import { SavedSuiteScorecard, SuiteResults } from "./SuiteResults";
+import { SuiteProgress } from "./SuiteScorecard";
+import { suiteIsLive, useSuites } from "./use-suites";
 import styles from "./comparison.module.css";
 
 const emptyCatalog: Catalog = { scenarios: [], profiles: [] };
 
 export function Dashboard() {
-  const [tab, setTab] = useState<string | null>("comparison");
+  const [tab, setTab] = useState<string | null>("suite");
+  const [resultId, setResultId] = useState<string>();
+  const suite = useSuites();
+  const suiteBusy = !!suite.active || suite.busy;
+  const latest = suite.runs?.find(item => !suiteIsLive(item.status));
   const [catalog, setCatalog] = useState<Catalog>(emptyCatalog);
   const [setup, setSetup] = useState<Setup>(emptySetup);
   const [selected, setSelected] = useState<string>();
   const [comparisons, setComparisons] = useState<Comparison[]>([]);
   const [catalogState, setCatalogState] = useState<"loading" | "ready" | "error">("loading");
-  const [listError, setListError] = useState(false);
   const [pollError, setPollError] = useState(false);
   const [error, setError] = useState<ApiError>();
   const [busy, setBusy] = useState(false);
   const locked = useRef(false);
   const [catalogRefresh, setCatalogRefresh] = useState(0);
-  const [historyRefresh, setHistoryRefresh] = useState(0);
 
   const active = comparisons.find(item => isLive(item.status))?.id;
   const open = comparisons.find(item => item.id === selected);
@@ -53,9 +57,11 @@ export function Dashboard() {
     const controller = new AbortController();
     comparisonApi.list(controller.signal).then(data => {
       if (controller.signal.aborted) return;
-      setComparisons(items => [...items, ...data.filter(item => !items.some(existing => existing.id === item.id))]);
-      setSelected(id => id ?? data.find(item => isLive(item.status))?.id);
-    }).catch(() => { if (!controller.signal.aborted) setListError(true); });
+      const live = data.find(item => isLive(item.status));
+      if (!live) return;
+      setComparisons(items => items.some(item => item.id === live.id) ? items : [...items, live]);
+      setSelected(id => id ?? live.id);
+    }).catch(() => { /* Launches are still guarded by the dashboard server. */ });
     return () => controller.abort();
   }, []);
 
@@ -69,10 +75,7 @@ export function Dashboard() {
         if (controller.signal.aborted) return;
         setPollError(false);
         update(data);
-        if (!isLive(data.status)) {
-          setHistoryRefresh(value => value + 1);
-          return;
-        }
+        if (!isLive(data.status)) return;
       } catch {
         if (controller.signal.aborted) return;
         setPollError(true);
@@ -92,11 +95,10 @@ export function Dashboard() {
       const result = await run();
       update(result);
       setSelected(result.id);
-      if (!isLive(result.status)) setHistoryRefresh(value => value + 1);
     } catch (failure) {
       setError(failure instanceof ComparisonRequestError
         ? { error: failure.message, changes: failure.changes }
-        : { error: "Couldn’t reach the dashboard. Check History before trying again." });
+        : { error: "Couldn’t reach the dashboard. Refresh before trying again." });
     } finally { locked.current = false; setBusy(false); }
   }
 
@@ -104,7 +106,7 @@ export function Dashboard() {
     const scenario = catalog.scenarios.find(item => item.id === setup.scenarioId);
     const baseline = catalog.profiles.find(item => item.id === setup.baselineId);
     const candidate = catalog.profiles.find(item => item.id === setup.candidateId);
-    if (!scenario || !baseline || !candidate || active) return;
+    if (!scenario || !baseline || !candidate || active || suiteBusy) return;
     const ref = ({ id, revision }: { id: string; revision: string }) => ({ id, revision });
     void act(() => comparisonApi.launch({ scenario: ref(scenario), baseline: ref(baseline), candidate: ref(candidate), perProfile: setup.perProfile }));
   }
@@ -119,6 +121,11 @@ export function Dashboard() {
     setError(undefined);
     setSelected(id);
     setTab("comparison");
+  }
+
+  function viewScorecard(id: string) {
+    setResultId(id);
+    setTab("results");
   }
 
   function reviewCurrent() {
@@ -142,14 +149,15 @@ export function Dashboard() {
     <main id="dashboard" className="mx-auto max-w-[73rem] px-4 pt-5 pb-12 sm:px-6">
       <Tabs value={tab} onChange={setTab} keepMounted>
         <Tabs.List>
-          <Tabs.Tab value="comparison">Run comparison</Tabs.Tab>
-          <Tabs.Tab value="history">History</Tabs.Tab>
+          <Tabs.Tab value="comparison">Run scenario</Tabs.Tab>
+          <Tabs.Tab value="suite">Run suite</Tabs.Tab>
+          <Tabs.Tab value="results">Suite results</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="comparison" className="pt-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <h1 className="text-2xl font-bold tracking-tight sm:text-[35px]">{open ? "Comparison" : "Run comparison"}</h1>
-            {open && !active && <Button variant="subtle" leftSection={<IconPlus size={16} />} onClick={() => { setSelected(undefined); setError(undefined); }}>New comparison</Button>}
-            {active && open?.id !== active && <Button variant="light" onClick={() => showComparison(active)}>View active comparison</Button>}
+            <h1 className="text-2xl font-bold tracking-tight sm:text-[35px]">{open ? "Scenario run" : "Run scenario"}</h1>
+            {open && !active && <Button variant="subtle" leftSection={<IconPlus size={16} />} onClick={() => { setSelected(undefined); setError(undefined); }}>New scenario run</Button>}
+            {active && open?.id !== active && <Button variant="light" onClick={() => showComparison(active)}>View active scenario run</Button>}
           </div>
           {error && <Alert className="mb-3" color="orange" icon={<IconAlertTriangle size={18} />} title={error.error} role="alert">
             {error.changes && <>
@@ -158,18 +166,34 @@ export function Dashboard() {
             </>}
           </Alert>}
           {pollError && <p role="status" className="mb-3 text-sm text-muted">Progress connection lost. Retrying…</p>}
-          {open ? <ComparisonRun comparison={open} busy={busy} anotherLive={!!active && active !== open.id}
+          {suiteBusy && <Alert className="mb-3">Wait for the suite to finish or cancel it before running a scenario.</Alert>}
+          {open ? <ComparisonRun comparison={open} busy={busy} anotherLive={suiteBusy || (!!active && active !== open.id)}
             cancel={() => { void act(() => comparisonApi.cancel(open.id)); }}
             rerun={() => { void act(() => comparisonApi.rerun(open.id)); }} />
             : catalogState !== "ready" || !hasCatalog ? <div className={styles.progress}>
               {catalogState === "loading" ? <p role="status">Loading saved scenarios and profiles…</p> : <>
-                <p>{catalogState === "error" ? "Couldn’t load the saved comparison inputs." : "No comparison is configured. Save a scenario and two profiles for this dashboard."}</p>
+                <p>{catalogState === "error" ? "Couldn’t load the saved scenario inputs." : "Save a scenario and two profiles for this dashboard."}</p>
                 <div><Button variant="light" leftSection={<IconRefresh size={16} />} onClick={refreshCatalog}>Refresh saved inputs</Button></div>
               </>}
-            </div> : <ComparisonSetup catalog={catalog} setup={setup} setSetup={setSetup} launch={launch} busy={busy || !!active} />}
+            </div> : <ComparisonSetup catalog={catalog} setup={setup} setSetup={setSetup} launch={launch} busy={busy || !!active || suiteBusy} />}
         </Tabs.Panel>
-        <Tabs.Panel value="history" className="pt-6">
-          <HistoryScreen refreshToken={historyRefresh} beforeRuns={<ComparisonHistory comparisons={comparisons} open={showComparison} unavailable={listError} />} />
+        <Tabs.Panel value="suite" className="pt-6">
+          <h1 className="mb-4 text-2xl font-bold tracking-tight sm:text-[35px]">Run suite</h1>
+          {suite.actionError && <Alert className="mb-3" color="orange">{suite.actionError}</Alert>}
+          {suite.pollError && <p role="status" className="mb-3 text-sm text-muted">Progress connection lost. Retrying…</p>}
+          {suite.current ? <SuiteProgress run={suite.current} busy={suite.busy} cancel={suite.cancel} review={suite.reviewPlan} view={viewScorecard} />
+            : suite.active ? <p role="status">Loading active suite run…</p>
+            : suite.planError ? <Alert color="orange" title={suite.planError}><Button variant="light" onClick={suite.refreshPlan}>Refresh saved suite</Button></Alert>
+            : suite.plan === undefined ? <p role="status">Loading saved suite…</p>
+            : suite.plan ? <SuitePlan plan={suite.plan} latest={latest} busy={suite.busy} blocked={!!active || busy} launch={suite.launch} view={viewScorecard} />
+            : <Alert title="No saved suite configured">Add a suite file to the results directory, then refresh.
+              <div className="mt-2"><Button variant="light" onClick={suite.refreshPlan}>Refresh saved suite</Button></div></Alert>}
+          {suite.actionError && !suite.current && suite.plan && <Button className="mt-3" variant="light" onClick={suite.refreshPlan}>Review current plan</Button>}
+        </Tabs.Panel>
+        <Tabs.Panel value="results" className="pt-6">
+          <h1 className="mb-4 text-2xl font-bold tracking-tight sm:text-[35px]">Suite results</h1>
+          {resultId ? <SavedSuiteScorecard key={resultId} id={resultId} back={() => setResultId(undefined)} />
+            : <SuiteResults runs={suite.runs} unavailable={suite.listError} open={viewScorecard} review={() => setTab("suite")} refresh={suite.refreshList} />}
         </Tabs.Panel>
       </Tabs>
     </main>

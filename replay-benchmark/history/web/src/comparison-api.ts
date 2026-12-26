@@ -11,14 +11,14 @@ export class ComparisonRequestError extends Error {
   }
 }
 
-async function request<T>(path: string, schema: ZodType<T>, payload?: unknown, signal?: AbortSignal): Promise<T> {
+export async function request<T>(path: string, schema: ZodType<T>, payload?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`/api/${path}`, payload === undefined ? { signal } : {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal,
   });
   const result: unknown = await response.json();
   if (!response.ok) {
     const error = apiErrorSchema.safeParse(result);
-    throw new ComparisonRequestError(error.success ? error.data : { error: "Couldn’t load comparison data." });
+    throw new ComparisonRequestError(error.success ? error.data : { error: "Couldn’t load dashboard data." });
   }
   return schema.parse(result);
 }

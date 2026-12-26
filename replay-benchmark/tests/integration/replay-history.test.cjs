@@ -2,7 +2,7 @@ const { beforeEach, test } = require("node:test");
 const { HistoryDriver } = require("./support/history-driver.cjs");
 const { ComparisonDriver } = require("./support/comparison-driver.cjs");
 const assert = require("node:assert/strict");
-const { writeFile } = require("node:fs/promises");
+const { rm, writeFile } = require("node:fs/promises");
 const { spawnSync } = require('node:child_process');
 const { join } = require('node:path');
 
@@ -108,6 +108,79 @@ test('runs a saved suite in balanced pairs and does not score a broken grader', 
     ['baseline', 'candidate', 'candidate', 'baseline'], ['candidate', 'baseline', 'baseline', 'candidate'],
   ]);
   assert.equal((await history.getHistory()).runs.length, 8);
+  assert.deepEqual((await bench.request('/suites')).data.map(run => run.id), [report.id]);
+});
+
+async function savedSuite(history, bench, scenarios = ['dispatch', 'dispatch-broken']) {
+  const file = join(history.results, 'replay-pilot-suite.json');
+  await writeFile(file, JSON.stringify({ catalog: '.replay-comparison-catalog.json', scenarios,
+    baseline: 'baseline', candidate: 'candidate', perProfile: 1 }));
+  const { status, data } = await bench.request('/suite-plan');
+  assert.equal(status, 200);
+  return data.plan;
+}
+
+async function waitForSuite(bench, id, status) {
+  for (let i = 0; i < 160; i++) {
+    const response = await bench.request(`/suites/${id}`);
+    assert.equal(response.status, 200);
+    if (response.data.status === status) return response.data;
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  assert.fail(`Suite did not reach ${status}`);
+}
+
+test('loads one local suite, pins the plan, and reopens only suite results after restart', async () => {
+  const bench = await ComparisonDriver.prepare(history);
+  assert.deepEqual(await bench.request('/suite-plan'), { status: 200, data: { plan: null } });
+  const plan = await savedSuite(history, bench);
+  assert.deepEqual(plan.scenarios.map(scenario => scenario.id), ['dispatch', 'dispatch-broken']);
+  assert.equal(plan.schedule.length, 4);
+  assert.doesNotMatch(JSON.stringify(plan), /agent\.cjs|REPLAY_FIXTURE_MODE|repository|runner/);
+  assert.deepEqual((await bench.request('/suites')).data, []);
+  const diagnostic = await bench.launch();
+  await bench.waitFor(diagnostic.id, 'complete');
+  assert.deepEqual((await bench.request('/suites')).data, []);
+  await writeFile(bench.prompt, 'Edited after plan review');
+  assert.equal((await bench.request('/suites', { revision: plan.revision })).status, 409);
+  const refreshed = (await bench.request('/suite-plan')).data.plan;
+  assert.equal((await bench.request('/suites', { revision: refreshed.revision, file: bench.scenarioFile })).status, 400);
+  const foreign = await fetch(new URL('/api/suites', history.url), { method: 'POST', headers: {
+    Origin: 'https://other.invalid', 'Content-Type': 'application/json',
+  }, body: JSON.stringify({ revision: refreshed.revision }) });
+  assert.equal(foreign.status, 403);
+  const launch = await bench.request('/suites', { revision: refreshed.revision });
+  assert.equal(launch.status, 201);
+  const report = await waitForSuite(bench, launch.data.id, 'complete');
+  assert.equal(report.qualityDeltaPoints, null);
+  assert.equal(report.rows[0].qualityDeltaPoints, -100);
+  assert.ok(report.rows[1].attempts.flatMap(attempt => attempt.checks).some(check => check.outcome === 'error'));
+  assert.doesNotMatch(JSON.stringify(report), /artifactDir|REPLAY_FIXTURE_MODE|repository|agent\.cjs/);
+  await history.restart();
+  assert.deepEqual((await bench.request(`/suites/${report.id}`)).data, report);
+  assert.deepEqual((await bench.request('/suites')).data.map(run => run.id), [report.id]);
+});
+
+test('run scenario and run suite cannot overlap; cancelling keeps the saved suite and skips queued work', async () => {
+  const bench = await ComparisonDriver.prepare(history, { wait: true });
+  const plan = await savedSuite(history, bench, ['dispatch']);
+  const selection = await bench.selection();
+  const scenario = await bench.launch();
+  assert.equal((await bench.request('/suites', { revision: plan.revision })).status, 409);
+  await bench.request(`/comparisons/${scenario.id}/cancel`, {});
+  await bench.waitFor(scenario.id, 'cancelled');
+  await rm(bench.started, { force: true });
+  const launch = await bench.request('/suites', { revision: plan.revision });
+  assert.equal(launch.status, 201);
+  const id = launch.data.id;
+  await bench.waitForAgent();
+  assert.equal((await bench.request('/comparisons', selection)).status, 409);
+  assert.equal((await bench.request('/suites', { revision: plan.revision })).status, 409);
+  assert.equal((await bench.request(`/suites/${id}/cancel`, {})).status, 200);
+  const report = await waitForSuite(bench, id, 'cancelled');
+  assert.equal(report.qualityDeltaPoints, null);
+  assert.deepEqual(report.rows.flatMap(row => row.attempts).map(attempt => [attempt.role, attempt.outcome]), [['baseline', 'cancelled']]);
+  assert.deepEqual((await bench.request('/suites')).data.map(run => run.id), [id]);
 });
 
 test('separates runner and grader errors from failed tasks in a repeated comparison', async () => {
