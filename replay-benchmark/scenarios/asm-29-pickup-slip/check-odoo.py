@@ -67,8 +67,11 @@ def check(repo, require_vehicle):
             docker(*common, "odoo", *args, "-i", "asm_warehouse", "--without-demo=true", "--stop-after-init",
                    "--log-level=warn", check=True, timeout=210, stdin=subprocess.DEVNULL)
             with (HERE / "odoo-assertions.py").open("rb") as assertions:
-                docker(*common, "odoo", "shell", *args, "--log-level=warn",
-                       stdin=assertions, check=True, timeout=120)
+                graded = docker(*common, "odoo", "shell", *args, "--log-level=warn",
+                                stdin=assertions, timeout=120)
+                if graded.returncode == 10:
+                    raise SystemExit(10)
+                graded.check_returncode()
         finally:
             # Remove only this invocation's named resources.
             for cleanup in [("rm", "-fv", app, database), ("network", "rm", network)]:

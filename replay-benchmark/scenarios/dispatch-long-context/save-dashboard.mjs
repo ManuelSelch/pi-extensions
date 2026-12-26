@@ -3,20 +3,22 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { profileSchema, scenarioSchema } from '../../domain/config.ts';
 
-const [saved, ...extra] = process.argv.slice(2);
+const [saved, output, ...extra] = process.argv.slice(2);
 if (!saved || extra.length) {
-  console.error('Usage: node replay-benchmark/scenarios/dispatch-long-context/save-dashboard.mjs <prepared-codex-policy-experiment>');
+  console.error('Usage: node replay-benchmark/scenarios/dispatch-long-context/save-dashboard.mjs <prepared-codex-policy-experiment> [catalog.json]');
   process.exit(2);
 }
 const experiment = realpathSync(saved);
 const results = dirname(experiment);
-const catalogFile = join(results, '.replay-comparison-catalog.json');
+const catalogFile = output ? resolve(output) : join(results, '.replay-comparison-catalog.json');
+const catalogDir = dirname(catalogFile);
 const read = file => JSON.parse(readFileSync(join(experiment, file), 'utf8'));
 const roleNames = { baseline: 'Baseline', candidate: 'Codex pruning', observe: 'Codex observe' };
 const policies = { baseline: 'No pruning', candidate: 'Prune eligible history', observe: 'Observe only' };
 const argv = Object.fromEntries(Object.keys(roleNames).map(id => {
   const profile = profileSchema.parse(read(`${id}.json`));
   if (profile.id !== id) throw new Error('Expected the saved Dispatch baseline, candidate and observe profiles.');
+  if (profile.env?.PI_PALIMPSEST_EXPERIMENT !== id) throw new Error('Prepare a fresh Dispatch experiment to save its profile settings.');
   return [id, profile.command];
 }));
 const extension = join(experiment, 'palimpsest', 'src', 'index.ts');
@@ -32,8 +34,7 @@ const setting = flag => {
 };
 const shared = { Provider: setting('--provider'), Model: setting('--model'), Thinking: setting('--thinking') };
 const profiles = Object.keys(roleNames).map(id => ({
-  file: relative(results, join(experiment, `${id}.json`)), name: roleNames[id],
-  env: { PI_PALIMPSEST_EXPERIMENT: id },
+  file: relative(catalogDir, join(experiment, `${id}.json`)), name: roleNames[id],
   settings: { ...shared, Extension: id === 'baseline' ? 'Off' : 'Palimpsest', 'Context policy': policies[id] },
   dependencies: id === 'baseline' ? [] : ['palimpsest/src', 'palimpsest/package.json'],
 }));
@@ -56,7 +57,7 @@ try {
     }, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
     const cold = condition === 'cold';
     return {
-      file: relative(results, file), dependencies: [assertions],
+      file: relative(catalogDir, file), dependencies: [assertions],
       name: cold ? 'Dispatch' : 'Dispatch (warm cache)', condition: cold ? 'Cold cache' : 'Warm cache',
       use: cold ? 'Compare profiles on a long, noisy session without a cache warmup.' : 'Compare profiles on the same long session after a cache warmup.',
       checks: 'Whether the agent keeps earlier rules for labels, lanes and receipts. Records time and token use.',

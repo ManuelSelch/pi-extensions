@@ -38,7 +38,7 @@ const profiles = [
   ['candidate', [...baseline.command, '-e', patched]],
 ];
 write('warmup.md', `${warmupPrompt}\n`);
-for (const [mode, command] of profiles) writeJson(`${mode}.json`, { id: mode, command });
+for (const [mode, command] of profiles) writeJson(`${mode}.json`, { id: mode, command, env: { PI_PALIMPSEST_EXPERIMENT: mode } });
 for (const condition of ['cold', 'warm']) {
   const [prompt, ...followUps] = condition === 'warm' ? [join(experiment, 'warmup.md'), ...prompts] : prompts;
   writeJson(`${condition}.json`, {
@@ -79,7 +79,6 @@ for (const condition of conditions) {
   const order = cold === !reverse ? selectedProfiles : [...selectedProfiles].reverse();
   for (const [mode] of order) {
     console.error(`Running ${condition}/${mode}…`);
-    process.env.PI_PALIMPSEST_EXPERIMENT = mode;
     const run = await replay(join(experiment, `${condition}.json`), join(experiment, `${mode}.json`), results);
     const { requests, seedEdits } = existsSync(join(run.artifactDir, 'events.jsonl')) ? await trace(run) : { requests: [], seedEdits: null };
     const measured = run.phases?.slice(cold ? 0 : 1) ?? [];

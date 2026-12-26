@@ -1,0 +1,4 @@
+{
+  "id": "pi-stock",
+  "command": ["pi", "--no-extensions", "--provider", "openai-codex", "--model", "gpt-6.2-sol", "--thinking", "medium"]
+}

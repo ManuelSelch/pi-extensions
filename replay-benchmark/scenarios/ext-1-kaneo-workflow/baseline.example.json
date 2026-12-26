@@ -1,4 +1,0 @@
-{
-  "id": "baseline",
-  "command": ["pi", "--provider", "openai-codex", "--model", "gpt-6.2-sol", "--thinking", "medium"]
-}

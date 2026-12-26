@@ -1,0 +1,45 @@
+{
+  "scenarios": [
+    {
+      "file": "../extensions/replay-benchmark/scenarios/ext-1-kaneo-workflow/scenario.json",
+      "name": "EXT-1: Opt-in workflow",
+      "condition": "Calibration",
+      "use": "Check explicit opt-in and session isolation.",
+      "checks": "Only the selected session gains task-management guidance.",
+      "limits": "Does not reach a live Kaneo instance.",
+      "dependencies": []
+    },
+    {
+      "file": "../extensions/replay-benchmark/scenarios/asm-29-pickup-slip/scenario.json",
+      "name": "ASM-29: Pickup slip",
+      "condition": "Single request",
+      "use": "Check a real client and Odoo change with a stock invariant.",
+      "checks": "A booked pickup prints twice without changing stock or backorders.",
+      "limits": "Requires local Docker. Does not check a physical printer.",
+      "dependencies": ["odoo-assertions.py"]
+    },
+    {
+      "file": "dispatch-long-context-v1-fixture/scenario.json",
+      "name": "Dispatch: Long context",
+      "condition": "No warmup",
+      "use": "Check retention of earlier decisions across a noisy session.",
+      "checks": "Final label, lane, and receipt behavior match the early decisions.",
+      "limits": "Does not establish cache behavior or general coding quality.",
+      "dependencies": []
+    }
+  ],
+  "profiles": [
+    {
+      "file": "pi-stock.json",
+      "name": "Stock Pi",
+      "settings": { "Extension": "Off" },
+      "dependencies": []
+    },
+    {
+      "file": "pi-palimpsest.json",
+      "name": "Pi with Palimpsest",
+      "settings": { "Extension": "Palimpsest" },
+      "dependencies": []
+    }
+  ]
+}

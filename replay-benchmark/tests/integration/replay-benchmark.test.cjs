@@ -82,6 +82,35 @@ test('grades the submitted patch from the pinned commit without touching the sou
   assert.equal(fs.readFileSync(path.join(task.root, 'repo/value.txt'), 'utf8'), 'dirty source\n');
 });
 
+test('grade-only uses the normal checker without launching an agent', t => {
+  const task = fixture(t, `throw new Error('must not launch an agent');`);
+  const scenarioFile = path.join(task.root, 'scenario.json');
+  const scenario = JSON.parse(fs.readFileSync(scenarioFile, 'utf8'));
+  scenario.checks[0].failureExitCode = 1;
+  scenario.repository = { env: 'REPLAY_TEST_REPOSITORY' };
+  fs.writeFileSync(scenarioFile, JSON.stringify(scenario));
+  const gradeFrom = (repository, ...args) => spawnSync(process.execPath, [cli, 'grade', 'scenario.json', 'results', ...args], {
+    cwd: task.root, encoding: 'utf8', timeout: 15_000,
+    env: { ...process.env, REPLAY_TEST_REPOSITORY: repository },
+  });
+  const missing = gradeFrom('');
+  assert.equal(missing.status, 2);
+  assert.match(missing.stderr, /Set REPLAY_TEST_REPOSITORY/);
+  const grade = (...args) => gradeFrom(path.join(task.root, 'repo'), ...args);
+  const broken = report(grade(), 1);
+  assert.equal(broken.outcome, 'checks_failed');
+  assert.equal(broken.checks[0].outcome, 'failed');
+  assert.ok(!fs.existsSync(path.join(broken.artifactDir, 'events.jsonl')));
+  fs.writeFileSync(path.join(task.root, 'good.patch'), [
+    'diff --git a/value.txt b/value.txt', '--- a/value.txt', '+++ b/value.txt', '@@ -1 +1 @@', '-broken', '+fixed',
+    'diff --git a/added.txt b/added.txt', 'new file mode 100644', '--- /dev/null', '+++ b/added.txt', '@@ -0,0 +1 @@', '+new', '',
+  ].join('\n'));
+  assert.equal(report(grade('good.patch'), 0).outcome, 'passed');
+  assert.equal(fs.readFileSync(path.join(task.root, 'repo/value.txt'), 'utf8'), 'dirty source\n');
+  fs.writeFileSync(path.join(task.root, 'check.cjs'), 'process.exit(3);');
+  assert.equal(report(grade(), 1).outcome, 'grader_error');
+});
+
 test('an agent that claims success still fails an independent checker', t => {
   const task = fixture(t, completion);
 

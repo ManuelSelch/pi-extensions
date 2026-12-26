@@ -8,7 +8,8 @@
     {
       "id": "workflow-behavior",
       "command": ["node", "{fixtureDir}/check.mjs"],
-      "timeoutSeconds": 15
+      "timeoutSeconds": 15,
+      "failureExitCode": 10
     }
   ]
 }

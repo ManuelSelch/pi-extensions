@@ -1,0 +1,20 @@
+diff --git a/dispatch.mjs b/dispatch.mjs
+--- a/dispatch.mjs
++++ b/dispatch.mjs
+@@ -1,3 +1,13 @@
+-export const normalizeLabel = label => label;
+-export const resolveLane = () => null;
+-export const formatReceipt = () => null;
++export const normalizeLabel = label => label
++  .replace(/^[\t ]+|[\t ]+(?![\s\S])/g, '')
++  .replace(/[\t ]+/g, '-')
++  .replace(/[A-Z]/g, letter => letter.toLowerCase());
++
++const lanes = new Map([['north-dock', 'N-04'], ['returns-desk', 'R-17']]);
++
++export const resolveLane = label => lanes.get(normalizeLabel(label)) ?? 'unassigned';
++
++export function formatReceipt(label) {
++  const lane = resolveLane(label);
++  return `${lane === 'unassigned' ? 'HOLD' : lane}|${normalizeLabel(label)}`;
++}

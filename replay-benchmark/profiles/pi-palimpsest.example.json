@@ -1,0 +1,4 @@
+{
+  "id": "pi-palimpsest",
+  "command": ["pi", "--no-extensions", "--provider", "openai-codex", "--model", "gpt-6.2-sol", "--thinking", "medium", "-e", "{profileDir}/path/to/pi-palimpsest/src/index.ts"]
+}

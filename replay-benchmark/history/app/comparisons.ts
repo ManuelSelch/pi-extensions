@@ -4,7 +4,7 @@ import { mkdir, open, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { replayResolved } from "../../app/replay.ts";
 import { comparisonIdSchema, comparisonSchema, type ApiError, type Attempt, type Comparison, type Selection } from "../domain/comparison.ts";
-import { readCatalog, version, type ResolvedCatalog, type SavedProfile, type SavedScenario } from "../infra/comparison-catalog.ts";
+import { readCatalog, inputsMatch, type ResolvedCatalog, type SavedProfile, type SavedScenario } from "../../infra/catalog.ts";
 
 type Snapshot = { scenario: SavedScenario; baseline: SavedProfile; candidate: SavedProfile; perProfile: number; runner: ResolvedCatalog["runner"] };
 type RecordOnDisk = Pick<Comparison, "id" | "createdAt" | "rerunOf" | "status" | "attempts" | "active"> & { snapshot: Snapshot };
@@ -20,7 +20,7 @@ export class ComparisonError extends Error {
   }
 }
 
-export function createComparisons(results: string) {
+export function createComparisons(results: string, catalogFile?: string) {
   const folder = join(results, ".replay-comparisons");
   let job: { record: RecordOnDisk; abort: AbortController; done?: Promise<void> } | undefined;
   let closing = false;
@@ -61,7 +61,7 @@ export function createComparisons(results: string) {
   }
 
   async function loadCatalog() {
-    try { return await readCatalog(results); }
+    try { return await readCatalog(results, catalogFile); }
     catch { throw new ComparisonError(503, "A saved input could not be read. Check the local comparison catalog and its dependencies."); }
   }
 
@@ -107,10 +107,9 @@ export function createComparisons(results: string) {
       record.active = step;
       const profile = snapshot[step.role];
       try {
-        const inputs = new Map([...snapshot.runner, ...snapshot.scenario.inputs, ...profile.inputs].map(input => [input.path, input.version]));
-        const current = await Promise.all([...inputs].map(async ([path, expected]) => await version(path) === expected));
+        const current = await inputsMatch([...snapshot.runner, ...snapshot.scenario.inputs, ...profile.inputs]);
         signal.throwIfAborted();
-        if (current.includes(false)) throw new Error("Saved inputs changed during this comparison");
+        if (!current) throw new Error("Saved inputs changed during this comparison");
       } catch {
         record.attempts.push(signal.aborted ? attempt(step, "cancelled", "Attempt cancelled") : attempt(step, "runner_error", "A saved input changed or became unavailable. Remaining attempts were not started."));
         record.status = signal.aborted ? "cancelled" : "error";
@@ -118,7 +117,7 @@ export function createComparisons(results: string) {
       }
       let outcome: Attempt;
       try {
-        const run = await replayResolved({ scenario: snapshot.scenario.config, profile: profile.config, fixtureDir: results, profileDir: results }, results, { signal, env: profile.env });
+        const run = await replayResolved({ scenario: snapshot.scenario.config, profile: profile.config }, results, { signal });
         const failed = run.checks.find(check => check.outcome === "failed");
         const errored = run.checks.find(check => check.outcome === "error" || check.outcome === "timeout");
         const verdict = run.outcome === "passed" ? attempt(step, "passed", "All task checks passed")

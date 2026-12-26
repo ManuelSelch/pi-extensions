@@ -1,6 +1,6 @@
 # Pilot suite scorecard
 
-The suite answers: **Did the candidate keep tasks passing, where did it save resources, and what regressed?** This is a reporting recipe, not a dashboard feature or an automatic suite launcher.
+The suite answers: **Did the candidate keep tasks passing, where did it save resources, and what regressed?** Use the CLI for the full suite and the dashboard for individual attempts.
 
 ## What to run
 
@@ -14,6 +14,18 @@ The suite answers: **Did the candidate keep tasks passing, where did it save res
 - Record the exact scenario and profile revisions, provider/model, conditions, and planned attempts. Keep everything fixed except the harness change. Balance profile order across repeated batches where possible; the dashboard currently starts each round with baseline.
 - Treat the ASM-29 follow-up and Dispatch warm run as variants, not extra votes. Keep diagnostics outside the headline. Use a distinct held-out task or variant before generalizing from the pilot, especially if Dispatch guided tuning.
 
+## Run the pilot
+
+- [Configure the catalog and profiles](comparisons.md#configure-the-pilot). First run the grade-only controls for every planned scenario; don't start a paid ASM run until Docker and both controls work.
+- Preview the pinned revisions, schedule and total attempts without launching Pi:
+
+```sh
+node replay-benchmark/cli.ts suite ../private-replay-results/replay-pilot-suite.json ../private-replay-results --plan
+```
+
+- Remove `--plan` to run. The suite resolves all inputs before starting, reverses which profile goes first across rounds and rows, and stops if a pinned input changes. It saves the schedule, revisions, checks and scorecard after every attempt under `.replay-suites/`; individual attempts also appear in History.
+- The report scores pass, task failure and agent timeout. Grader/runner errors, cancelled attempts and ambiguous agent failures leave rows incomplete and suppress the suite headline. Exit `0` means every attempt passed, `1` means review a failure or incomplete run, and `2` means input or suite execution error. See the run IDs and named checks before deciding whether a candidate regressed.
+
 ## What to report
 
 | Scenario and condition | Baseline passes / scored | Candidate passes / scored | Cost change | Wall-time change | Exceptions |
@@ -22,5 +34,5 @@ The suite answers: **Did the candidate keep tasks passing, where did it save res
 
 - **Quality first:** Count task failures and candidate-caused agent failures or timeouts against the affected profile. List cancellations or independently confirmed infrastructure/grader incidents separately. Repeat the affected pair or mark the row incomplete; never silently drop one profile’s result. Unclassified errors stay visible.
 - **Suite quality:** Average the candidate-minus-baseline pass-rate changes across the three planned task families, in percentage points. Don't pool attempts so that a frequently repeated task gains extra weight. If a planned row is incomplete, report the partial result as such, not an overall score. Compare with the worst regression and the stock invariant before calling it a win.
-- **Efficiency second:** Compare wall time and estimated spend within each task; don’t let a long task dominate by summing raw totals. For cost per passed task, use the cost of **all** attempts and the number of passes. The runner may omit estimates for failed attempts; in that case report coverage and any success-only estimate separately, not cost per pass. Use the same warmup treatment for both profiles.
+- **Efficiency second:** Compare time and spend within each task; don’t sum raw totals across tasks. The suite reports median observed agent time with sample counts and cost per pass only when every recorded attempt has a cost estimate and at least one passed. Use the same warmup treatment for both profiles.
 - **Decision:** Say what improved, what regressed, and what needs another run. A 3-per-profile pilot screens for problems; it does not establish equivalence or predict general performance. Keep the per-task rows beside any headline.

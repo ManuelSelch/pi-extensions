@@ -5,12 +5,11 @@ Run commands from the extensions repository root. Unless noted, replay commands 
 ## EXT-1 calibration
 
 - Pinned start: `d2e1ac49f7ab896170e308e06287af5edeffb228`. Known implementation: `249664f52579ae2965d575b2d31ebc368126703b`.
-- Grade either checkout without a model: `node replay-benchmark/scenarios/ext-1-kaneo-workflow/check.mjs <checkout>`. The grader drives the real session-selection handler through a fake Pi boundary. It imports the submission but not its tests and prevents live fetches.
-- Configure a model in your own copy of the [example profile](ext-1-kaneo-workflow/baseline.example.json). Use that profile and the [EXT-1 manifest](ext-1-kaneo-workflow/scenario.json) with the [replay CLI](../docs/README.md#configure-an-attempt).
+- Use [grade](../docs/README.md#validate-a-grader-without-a-model) with the [EXT-1 manifest](ext-1-kaneo-workflow/scenario.json). For the positive control, save `git diff --binary <start> <known implementation>` as the patch. The grader drives the real session-selection handler through a fake Pi boundary, imports the submission but not its tests, and prevents live fetches.
 
 ## ASM-29 pickup slip
 
-- Pinned start: `8904e508650aa3e40cc00e9b7632622f8feb48a3`. Known implementation: `e99e3d823afaf46055f476e12bdfbdc4e7c651fc`. Adjust the repository location in a local manifest if needed; do not change the starting commit for the pilot.
+- Pinned start: `8904e508650aa3e40cc00e9b7632622f8feb48a3`. Known implementation: `e99e3d823afaf46055f476e12bdfbdc4e7c651fc`. Set `REPLAY_ASM_REPOSITORY` to the absolute checkout path; don't change the starting commit for the pilot. Use the same `git diff --binary` approach in that repository for the positive control. A Docker infrastructure failure is a grader error, not evidence that the patch failed.
 - v2 explicitly approves revision 8 in the replay and accepts article row headers. Do not mix it with the older scenario ID. The Odoo grader uses pinned Odoo and PostgreSQL images, downloads a pinned OCA dependency, publishes no ports, and mounts only the submitted addon and fixture dependency.
 - Use the [v2 manifest](asm-29-pickup-slip/scenario.json) with the replay CLI once per saved profile. For a separate two-prompt comparison, use [the follow-up manifest](asm-29-pickup-slip/scenario.follow-up.json). Its second phase isolates the follow-up’s usage and time; dashboard totals include both prompts.
 - Read `usage.contextEdits` alongside input/cache usage and check verdicts. An edit count does not establish savings or which component made the edit.
@@ -19,6 +18,7 @@ Run commands from the extensions repository root. Unless noted, replay commands 
 
 - [Seed preparation and direct comparison](dispatch-long-context/run.mjs) fork the same synthetic transcript with fresh session/cache IDs and intentionally cold historical timestamps. The seed includes roughly 224k locally tokenized diagnostic tokens plus early decisions that the later tasks require.
 - `node replay-benchmark/scenarios/dispatch-long-context/run.mjs --prepare-only` prepares or verifies the frozen seed without model calls. Omit the option for the original comparison using `normal-pi.json` and `normal-pi-palimpsest.json` in the private results folder. Keep Palimpsest disabled globally for the baseline.
+- Grade the prepared `scenario.json` unchanged, then with the [known-good patch](dispatch-long-context/known-good.patch). Both controls are offline; use them before adding the case to your suite.
 - The direct comparison treats a first live request outside 220–260k reported input tokens (cached or uncached) as inconclusive. The dashboard reports run/check outcomes but does not apply the experiment's token or cache-validity gates. Inspect the result and request trace separately if making a context or caching claim.
 
 ### Codex policy experiment

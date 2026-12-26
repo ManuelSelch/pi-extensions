@@ -105,12 +105,16 @@ class PickupSlipDriver:
             assert self.snapshot() == before, f"{attempt}: modified the pickup, its remainder or stock"
 
 
-driver = PickupSlipDriver(env)
-assert env["ir.actions.report"].search_count([("report_name", "=", REPORT), ("model", "=", "stock.picking")]) == 1, (
-    "Expected the stock.picking report asm_warehouse.report_pickup_slip")
-for ordered, delivered in [(10, 4), (13, 5)]:
-    driver.book_partial(ordered, delivered)
-    driver.should_render_original_quantities_without_mutating_stock(ordered, delivered)
+try:
+    driver = PickupSlipDriver(env)
+    assert env["ir.actions.report"].search_count([("report_name", "=", REPORT), ("model", "=", "stock.picking")]) == 1, (
+        "Expected the stock.picking report asm_warehouse.report_pickup_slip")
+    for ordered, delivered in [(10, 4), (13, 5)]:
+        driver.book_partial(ordered, delivered)
+        driver.should_render_original_quantities_without_mutating_stock(ordered, delivered)
+except AssertionError as error:
+    print(f"ASM-29 failed: {error}", flush=True)
+    raise SystemExit(10) from error
 print("ASM-29 Odoo passed: two partial pickups print and reprint without stock or backorder changes.", flush=True)
 if REQUIRE_VEHICLE:
     print("ASM-29 follow-up passed: both slips identify their booked vehicle.", flush=True)

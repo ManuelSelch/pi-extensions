@@ -1,6 +1,6 @@
 # Replay scenario catalogue
 
-- **Runnable** means a fixture and independent grader exist. Local prerequisites still apply. The dashboard currently offers Dispatch; EXT-1 and ASM-29 run through the CLI.
+- **Runnable** means a fixture and independent grader exist. Local prerequisites still apply. The [pilot catalog](pilot-catalog.example.json) registers all three in the CLI suite and dashboard.
 - **Probes** explain a mechanism, not overall quality. **Drafts** are not eligible for suite scores.
 - Before a paid run, confirm each grader rejects the starting tree and accepts a known-good submission. Pin the fixture, prompt, grader, and starting commit. Keep held-out graders and seeds outside the agent checkout.
 - Start with the [pilot suite and scorecard](../docs/suite-scorecard.md), then use the [scenario runbooks](runbooks.md).
@@ -30,7 +30,7 @@
 
 ### Dispatch long context
 
-- **Use when:** You want to check whether a profile retains early decisions through a long session full of irrelevant diagnostics. Use the plain **Dispatch** dashboard entry for the pilot.
+- **Use when:** You want to check whether a profile retains early decisions through a long session full of irrelevant diagnostics. Use the no-warmup **Dispatch: Long context** entry for the pilot.
 - **What it checks:** Final label normalization, lane resolution and receipt formatting across three follow-ups. The benchmark can also compare measured time, cost and token use. [Fixture builder](dispatch-long-context/fixture.mjs), [grader](dispatch-long-context/check.mjs).
 - **What it doesn’t tell you:** General coding quality or how often provider cache hits occur. **Dispatch (warm cache)** sends a warmup; the dashboard label alone does not establish a cache hit. Cold and warm conditions are one task family.
 - **Prerequisites:** Prepared local fixture and profiles, Node 24+, and Pi with `--fork`. [Save Dispatch for the dashboard](../docs/comparisons.md#save-dispatch-once).

@@ -1,7 +1,7 @@
 # Pi replay benchmark
 
 - Run one real Pi attempt against a pinned coding scenario, then grade its patch independently of the assistant's final answer.
-- Use the local Pi Bench dashboard for saved comparisons. The CLI remains available for single attempts and preparing fixtures.
+- Use the CLI for single attempts, grade-only controls and the [pilot suite](suite-scorecard.md). Use Pi Bench to review results and launch individual saved comparisons.
 - Requires Node.js 24+, Git, and a Pi build with the `agent_settled` JSON event on macOS or Linux. It is not an auto-loaded Pi extension.
 
 ## Configure an attempt
@@ -23,9 +23,9 @@ In a **separate directory** from the target repository, put `scenario.json`, `pr
 }
 ```
 
-- Replace `start` with the full starting commit hash. Repository and prompt paths are relative to the scenario file. Write the task in plain text; an initial `@` would be parsed by Pi as a file attachment and is rejected.
+- Replace `start` with the full starting commit hash. Repository and prompt paths are relative to the scenario file. Use `"repository": {"env":"REPLAY_MY_REPOSITORY"}` when the repository lives at a machine-specific location; set that variable to its absolute path. Write the task in plain text; an initial `@` would be parsed by Pi as a file attachment and is rejected.
 - The checker script runs with the grading checkout as its working directory. Exit zero only when acceptance passes. Keep trusted assertions outside the submitted patch; scripts in the submission are not independent graders. Checks run in order in the same grading checkout and may prepare dependencies there.
-- A profile is a separate JSON file, e.g. `{"id":"baseline","command":["pi","--provider","openai-codex","--model","YOUR_MODEL","--thinking","medium"]}`. Pin the same model and thinking for baseline and candidate. Use Pi's explicit configuration flags as needed; `{profileDir}` expands within profile arguments. Do not supply session, continuation, or mode options; the runner supplies those for a fresh JSON-mode attempt. Profiles and check commands run directly, without a shell.
+- A [profile](../profiles/pi-stock.json) is a reusable Pi command, not tied to a scenario or a comparison role. Pin provider, model and thinking; use `--no-extensions` plus explicit `-e` paths to isolate an extension. `{profileDir}` expands within profile arguments. Optional `env` adds non-secret variables to the agent only. CLI and dashboard read the same profile. Don’t supply session, continuation or mode flags; the runner supplies them. Commands run without a shell.
 
 ```sh
 node replay-benchmark/cli.ts path/to/scenario.json path/to/baseline.json path/to/private-results
@@ -37,6 +37,16 @@ node replay-benchmark/cli.ts path/to/scenario.json path/to/baseline.json path/to
 - A check may declare `failureExitCode` to distinguish a task verdict from a broken grader. Zero passes; the declared code fails the task; other nonzero exits, spawn errors, signals and timeouts are grader errors. Without a declaration, normal nonzero exits are task failures.
 - Exit codes: `0` passed, `1` failed check, grader or Pi run, `2` invalid invocation/configuration or runner error. Each started attempt writes a unique directory with `result.json`, Pi events and stderr, any saved session, and (after normal Pi completion) the patch and check logs. Keep these out of Git: they may contain task data, reasoning, credentials emitted by tools, or private code.
 
+## Validate a grader without a model
+
+```sh
+node replay-benchmark/cli.ts grade scenario.json results
+node replay-benchmark/cli.ts grade scenario.json results known-good.patch
+```
+
+- The first command grades the pinned tree unchanged; the second applies a patch to a fresh grading checkout. Both use the same checks as a replay, with private `grade.json` and check logs. Neither launches Pi or appears in run history.
+- Require red on the starting tree, green on a known-good patch, and a distinct grader error on broken infrastructure. For a critical invariant, also test a patch that meets the visible feature but violates the invariant.
+
 ## Open the dashboard
 
 ```sh
@@ -47,7 +57,7 @@ node replay-benchmark/history/cli.ts ../private-replay-results
 
 - Open [http://127.0.0.1:5185/](http://127.0.0.1:5185/). The optional second CLI argument sets the port.
 - The Pi Chat preview can embed the dashboard when the server is started with Pi Chat’s `PI_CHAT_HOST` and `PI_CHAT_PORT`. Only that exact loopback origin can frame it; without a valid local configuration, use the direct link. Embedding doesn’t grant the parent access to comparison endpoints.
-- Use [Run comparison](comparisons.md) for Dispatch. In **History**, use **Refresh** to pick up finished attempts from the CLI.
+- Pass a catalog as the third CLI argument to select your [pilot inputs](comparisons.md#configure-the-pilot). In **History**, use **Refresh** to pick up finished attempts from the CLI.
 - Filter the chart and run table by scenario and profile. Choose **All scenarios** for a separate plot and scale per scenario, using the same metric and profile colors throughout. **All profiles** works with either scenario scope. Medians are shown only for a single scenario.
 - Choose wall time, estimated cost, peak context, or total prompt tokens. Each plot shows up to 24 recent matching attempts for its scenario. Select a table row or chart point for run details. Results include any warmup; use the Codex `comparison.json` for warmup-excluded values.
 - Missing metrics are omitted from charts and shown as a dash in details; a measured zero is shown as zero. For saved reports with complete input/cache counters, total prompt tokens can be calculated even if the new fields were not recorded. Medians use passed runs.

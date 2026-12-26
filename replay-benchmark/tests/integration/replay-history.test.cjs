@@ -3,6 +3,8 @@ const { HistoryDriver } = require("./support/history-driver.cjs");
 const { ComparisonDriver } = require("./support/comparison-driver.cjs");
 const assert = require("node:assert/strict");
 const { writeFile } = require("node:fs/promises");
+const { spawnSync } = require('node:child_process');
+const { join } = require('node:path');
 
 let history;
 beforeEach(async t => { history = await HistoryDriver.start(t); });
@@ -69,6 +71,43 @@ test('runs reviewed saved inputs and repeats the resolved comparison', async () 
   assert.equal(drift.data.changes[0].role, 'scenario');
   assert.equal((await bench.request('/comparisons', reviewed)).status, 409);
   assert.equal((await history.getHistory()).runs.length, 4);
+});
+
+test('CLI and dashboard use the same reusable profile settings and scenario checks', async () => {
+  const bench = await ComparisonDriver.prepare(history);
+  const { id } = await bench.launch();
+  const finished = await bench.waitFor(id, 'complete');
+  const run = spawnSync(process.execPath, [join(__dirname, '../../cli.ts'), bench.scenarioFile, bench.candidateFile, join(history.dir, 'cli')], { encoding: 'utf8' });
+  assert.equal(run.status, 1, run.stderr);
+  const cli = JSON.parse(run.stdout);
+  assert.equal(finished.attempts.find(attempt => attempt.role === 'candidate').outcome, 'task_failed');
+  assert.equal(cli.outcome, 'checks_failed');
+  assert.deepEqual(cli.checks.map(({ id, outcome }) => [id, outcome]), [['dispatch-contract', 'failed']]);
+  const { data } = await bench.request('/comparison-catalog');
+  assert.doesNotMatch(JSON.stringify(data), /REPLAY_FIXTURE_MODE/);
+});
+
+test('runs a saved suite in balanced pairs and does not score a broken grader', async () => {
+  const bench = await ComparisonDriver.prepare(history);
+  const suite = join(history.dir, 'suite.json');
+  await writeFile(suite, JSON.stringify({ catalog: bench.catalogFile, scenarios: ['dispatch', 'dispatch-broken'],
+    baseline: 'baseline', candidate: 'candidate', perProfile: 2 }));
+  const run = (...args) => spawnSync(process.execPath, [join(__dirname, '../../cli.ts'), 'suite', suite, history.results, ...args],
+    { encoding: 'utf8', timeout: 15_000 });
+  const plan = run('--plan');
+  assert.equal(plan.status, 0, plan.stderr);
+  assert.equal(JSON.parse(plan.stdout).attempts, 8);
+  assert.equal((await history.getHistory()).runs.length, 0);
+  const result = run();
+  assert.equal(result.status, 1, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.qualityDeltaPoints, null);
+  assert.equal(report.rows[0].qualityDeltaPoints, -100);
+  assert.equal(report.rows[1].qualityDeltaPoints, null);
+  assert.deepEqual(report.rows.map(row => row.attempts.map(({ role }) => role)), [
+    ['baseline', 'candidate', 'candidate', 'baseline'], ['candidate', 'baseline', 'baseline', 'candidate'],
+  ]);
+  assert.equal((await history.getHistory()).runs.length, 8);
 });
 
 test('separates runner and grader errors from failed tasks in a repeated comparison', async () => {

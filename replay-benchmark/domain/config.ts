@@ -3,10 +3,11 @@ import { z } from "zod";
 const id = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/);
 const duration = z.number().positive().max(86_400);
 const command = z.tuple([z.string().min(1)]).rest(z.string());
+const envName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/);
 
 export const scenarioSchema = z.strictObject({
   id,
-  repository: z.string().min(1),
+  repository: z.union([z.string().min(1), z.strictObject({ env: envName })]),
   start: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/, "Use a full commit hash"),
   seedSession: z.string().min(1).optional(),
   prompt: z.string().min(1),
@@ -16,7 +17,10 @@ export const scenarioSchema = z.strictObject({
     .refine(checks => new Set(checks.map(check => check.id)).size === checks.length, "Check IDs must be unique"),
 });
 
-export const profileSchema = z.strictObject({ id, command });
+export const profileSchema = z.strictObject({
+  id, command,
+  env: z.record(envName, z.string()).optional(),
+});
 
-export type Scenario = z.infer<typeof scenarioSchema>;
+export type Scenario = Omit<z.infer<typeof scenarioSchema>, "repository"> & { repository: string };
 export type Profile = z.infer<typeof profileSchema>;

@@ -127,6 +127,10 @@ try {
     globalThis.fetch = originalFetch;
     hooks.deregister();
   }
+} catch (error) {
+  if (error?.code !== "ERR_ASSERTION") throw error;
+  console.error(error.message);
+  process.exitCode = 10;
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }

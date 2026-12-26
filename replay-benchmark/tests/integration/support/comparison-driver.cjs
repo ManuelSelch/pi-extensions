@@ -21,7 +21,7 @@ class ComparisonDriver {
     const agent = join(folder, 'agent.cjs');
     driver.started = join(folder, 'started');
     const behavior = wait ? `fs.appendFileSync(${JSON.stringify(driver.started)}, 'started\\n'); setInterval(() => {}, 50);` : complete;
-    await writeFile(agent, `const fs=require('node:fs'); if(process.argv[2]==='bad') fs.writeFileSync('answer','wrong'); if(process.argv[2]==='broken') process.exit(1); ${behavior}`);
+    await writeFile(agent, `const fs=require('node:fs'); if(process.env.REPLAY_FIXTURE_MODE==='bad') fs.writeFileSync('answer','wrong'); if(process.env.REPLAY_FIXTURE_MODE==='broken') process.exit(1); ${behavior}`);
     const grader = join(folder, 'grader.cjs');
     await writeFile(grader, `if(process.argv[2]==='broken') process.exit(3); if(require('node:fs').readFileSync('answer','utf8')!=='correct') process.exit(10);`);
     const config = async (name, value) => {
@@ -37,10 +37,12 @@ class ComparisonDriver {
     }
     const profiles = [];
     for (const [id, mode] of [['baseline', 'ok'], ['candidate', 'bad'], ['broken', 'broken']]) {
-      const file = await config(id, { id, command: [process.execPath, agent, mode] });
+      const file = await config(id, { id, command: [process.execPath, '{profileDir}/agent.cjs'], env: { REPLAY_FIXTURE_MODE: mode } });
       const name = { baseline: 'Fixture baseline', candidate: 'Fixture pruning', broken: 'Broken fixture' }[id];
-      profiles.push({ file, name, settings: { Model: 'Fixture', Policy: mode }, dependencies: [agent], env: {} });
+      profiles.push({ file, name, settings: { Model: 'Fixture', Policy: mode }, dependencies: [] });
     }
+    driver.scenarioFile = scenarios[0].file;
+    driver.candidateFile = profiles[1].file;
     driver.catalogFile = join(history.results, '.replay-comparison-catalog.json');
     await writeFile(driver.catalogFile, JSON.stringify({ scenarios, profiles }));
     return driver;

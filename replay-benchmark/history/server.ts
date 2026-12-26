@@ -10,14 +10,14 @@ const media: Record<string, string> = {
   ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml",
 };
 
-export function createHistoryServer({ results, assets, piChat }: {
-  results: string; assets: string; piChat?: { host?: string; port?: string };
+export function createHistoryServer({ results, assets, piChat, catalog }: {
+  results: string; assets: string; catalog?: string; piChat?: { host?: string; port?: string };
 }) {
   const { host: chatHost, port: chatPort } = piChat ?? {};
   const frameAncestor = (chatHost === "127.0.0.1" || chatHost === "localhost") &&
     chatPort && /^[1-9][0-9]{0,4}$/.test(chatPort) && Number(chatPort) <= 65535
     ? `http://${chatHost}:${chatPort}` : "'none'";
-  const comparisons = createComparisons(results);
+  const comparisons = createComparisons(results, catalog);
   const server = createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
