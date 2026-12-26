@@ -33,15 +33,6 @@ export function SuitePlan({ plan, latest, busy, blocked, launch, view }: {
         <Table.Tbody>{plan.scenarios.map(scenario => <Table.Tr key={scenario.id}><Table.Th scope="row">{scenario.name}</Table.Th>
           <Table.Td>{scenario.condition}</Table.Td><Table.Td>{plan.perProfile} each</Table.Td></Table.Tr>)}</Table.Tbody>
       </Table></Table.ScrollContainer>
-      <details className="border-t border-line pt-2 text-sm">
-        <summary className="cursor-pointer font-semibold">Run order</summary>
-        <Table.ScrollContainer minWidth={520}><Table className={`${suiteTable} mt-2`} aria-label="Profile order by scenario and round">
-          <Table.Thead><Table.Tr><Table.Th>Scenario</Table.Th>{Array.from({ length: plan.perProfile }, (_, index) => <Table.Th key={index}>Round {index + 1}</Table.Th>)}</Table.Tr></Table.Thead>
-          <Table.Tbody>{plan.scenarios.map(scenario => <Table.Tr key={scenario.id}><Table.Th scope="row">{scenario.name}</Table.Th>
-            {Array.from({ length: plan.perProfile }, (_, index) => <Table.Td key={index}>{plan.schedule.filter(step => step.scenario === scenario.id && step.round === index + 1)
-              .map(step => step.role === "baseline" ? "Baseline" : "Candidate").join(" → ")}</Table.Td>)}</Table.Tr>)}</Table.Tbody>
-        </Table></Table.ScrollContainer>
-      </details>
       <div className={`${suiteHead} border-t border-line pt-3`}>
         <div className="text-sm"><strong>{scenarioCount(plan.scenarios.length)}, {plan.attempts} attempts</strong>
           {blocked && <p className="text-muted">Wait for the scenario run to finish before starting the suite.</p>}</div>
