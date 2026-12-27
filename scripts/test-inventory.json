@@ -45,6 +45,7 @@
   "core/suite-jobs.test.cjs",
   "core/pipeline-api-integration.test.cjs",
   "core/pipeline-api.test.cjs",
+  "core/pipeline-affected.test.cjs",
   "core/pipeline-approval.test.cjs",
   "core/pipeline-auto.test.cjs",
   "pi/pipeline-github-integration.test.cjs",

@@ -27,10 +27,10 @@ suites:
 ## Tools and Pi commands
 
 - `pipeline_configure`: review and save a complete configuration.
-- `pipeline_run`: run a named suite or all suites; returns outcomes, exit status, full log paths, and short excerpts for non-passing jobs. Non-passing results are errors.
+- `pipeline_run`: run a named suite, all suites, or [only affected suites](configuration.md#run-affected-suites) with `affectedBase`. Returns outcomes, exit status, full log paths and short failure excerpts. Non-passing results are errors.
 - `pipeline_status`: read local results and GitHub Actions status without running tests or repeating command output. Search the reported log files for additional detail.
 - `pipeline_wait`: wait for GitHub Actions on an exact commit after a push.
-- `/pipeline status`, `/pipeline run [suite|all]`, `/pipeline cancel`: Pi commands for status and background runs.
+- `/pipeline status`, `/pipeline run [suite|all|--affected <base>]`, `/pipeline cancel`: Pi commands for status and background runs.
 
 ## Claude Code
 

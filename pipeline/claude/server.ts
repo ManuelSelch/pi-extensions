@@ -10,12 +10,15 @@ const step = z.object({
   cwd: z.string().optional().describe("Project-relative working directory."),
   timeoutSeconds: z.number().positive().max(86400).optional(),
 }).strict();
-const suite = step.extend({ auto: z.enum(["manual", "after-agent"]).optional() });
+const job = step.extend({ auto: z.enum(["manual", "after-agent"]).optional() });
+const paths = z.array(z.string()).min(1).optional().describe("Literal project-relative files or directories for affected runs.");
+const suite = job.extend({ paths });
 const jobSuite = z.object({
   cwd: z.string().optional(),
   timeoutSeconds: z.number().positive().max(86400).optional(),
   auto: z.enum(["manual", "after-agent"]).optional(),
-  jobs: z.record(z.string(), suite),
+  paths,
+  jobs: z.record(z.string(), job),
 }).strict();
 const config = z.object({ suites: z.record(z.string(), z.union([suite, jobSuite])), prepare: step.optional() }).strict();
 const result = (value: unknown, isError = false) => {
@@ -71,11 +74,14 @@ export function createPipelineServer(options: Options): McpServer {
   }));
 
   server.registerTool("pipeline_run", {
-    description: "Run selected approved local test suites serially. Preparation runs once per worktree; failures block suites. Unapproved commands require explicit user approval.",
-    inputSchema: z.object({ suite: z.string().optional().describe("Suite name, or all (default).") }).strict(),
-  }, async ({ suite: selected }, extra) => runOperation(extra.signal, async signal => {
-    const results: RunResult[] = await (await pipeline()).run(selected ?? "all", { signal, confirm: text => confirm(text, signal) });
-    return result(results, results.some(item => item.outcome !== "passed"));
+    description: "Run approved local test suites serially; supply affectedBase to filter by Git changes. Preparation runs once per worktree; failures block suites.",
+    inputSchema: z.object({
+      suite: z.string().optional().describe("Suite name, or all (default)."),
+      affectedBase: z.string().min(1).optional().describe("With suite all, run only suites affected since the merge base of HEAD and this Git ref or commit."),
+    }).strict(),
+  }, async ({ suite: selected, affectedBase }, extra) => runOperation(extra.signal, async signal => {
+    const results: RunResult[] = await (await pipeline()).run(selected ?? "all", { affectedBase, signal, confirm: text => confirm(text, signal) });
+    return result(affectedBase === undefined ? results : { affectedBase, results }, results.some(item => item.outcome !== "passed"));
   }));
 
   server.registerTool("pipeline_wait", {

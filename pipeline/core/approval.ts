@@ -5,18 +5,21 @@ const effective = (suite: JobSuite, job: JobDefinition): Suite => ({ command: jo
 // Preserve literal argument boundaries and escape control characters in plain-text dialogs.
 const literal = (value: string) => /^[a-zA-Z0-9_./:@%+=,-]+$/.test(value) ? value : JSON.stringify(value);
 const command = (step: Prepare) => step.command.map(literal).join(" ");
+const paths = (value: string[] | undefined) => value?.map(literal).join(" ");
+const pathsLine = (value: string[] | undefined) => value ? `\npaths: ${paths(value)}` : "";
 const label = (name: string, setup: boolean, collision: boolean) => name === "prepare" && collision ? `prepare (${setup ? "setup" : "suite"})` : name;
 
 export function executionSummary(config: Config): string {
 	const collision = !!config.prepare && Object.hasOwn(config.suites, "prepare");
-	const rows = [
+	type Row = readonly [string, Prepare & { paths?: string[] }, boolean];
+	const rows: Row[] = [
 		...(config.prepare ? [[label("prepare", true, collision), config.prepare, false] as const] : []),
-		...Object.entries(config.suites).flatMap<readonly [string, Prepare, boolean]>(([name, step]) => "jobs" in step
+		...Object.entries(config.suites).flatMap<Row>(([name, step]) => "jobs" in step
 			? Object.entries(step.jobs).map(([job, value]) => [`${label(name, false, collision)}/${job}`, effective(step, value), true] as const)
 			: [[label(name, false, collision), step, false] as const]),
 	];
-	const defaults = Object.entries(config.suites).filter(([, suite]) => "jobs" in suite).map(([name, suite]) => `${name} defaults\ncwd: ${literal(suite.cwd)}\ntimeout: ${suite.timeoutSeconds}s\nauto: ${suite.auto}`);
-	return [...defaults, ...rows.map(([name, step, grouped]) => `${name} · timeout ${step.timeoutSeconds}s\n${command(step)}${step.cwd !== "." ? `\ncwd: ${literal(step.cwd)}` : ""}${grouped && "auto" in step ? `\nauto: ${step.auto}` : ""}`)].join("\n\n") || "No suites configured.";
+	const defaults = Object.entries(config.suites).filter(([, suite]) => "jobs" in suite).map(([name, suite]) => `${name} defaults\ncwd: ${literal(suite.cwd)}\ntimeout: ${suite.timeoutSeconds}s\nauto: ${suite.auto}${pathsLine(suite.paths)}`);
+	return [...defaults, ...rows.map(([name, step, grouped]) => `${name} · timeout ${step.timeoutSeconds}s\n${command(step)}${step.cwd !== "." ? `\ncwd: ${literal(step.cwd)}` : ""}${grouped && "auto" in step ? `\nauto: ${step.auto}` : ""}${pathsLine(step.paths)}`)].join("\n\n") || "No suites configured.";
 }
 
 export function configurationReview(before: Config | undefined, after: Config): string {
@@ -64,6 +67,10 @@ export function configurationReview(before: Config | undefined, after: Config): 
 			const oldOrder = Object.keys(oldJobs), newOrder = Object.keys(newJobs);
 			if (JSON.stringify(oldOrder.filter(job => Object.hasOwn(newJobs, job))) !== JSON.stringify(newOrder.filter(job => Object.hasOwn(oldJobs, job)))) sections.push(`${name} job order\n- ${oldOrder.join(" → ")}\n+ ${newOrder.join(" → ")}`);
 		} else section(name, oldSuite as Suite | undefined, newSuite as Suite | undefined);
+		const oldPaths = paths(oldSuite?.paths), newPaths = paths(newSuite?.paths);
+		if (oldPaths !== newPaths) {
+			sections.push([`${label(name, false, collision)} affected selection`, ...(oldPaths ? [`- paths: ${oldPaths}`] : []), ...(newPaths ? [`+ paths: ${newPaths}`] : [])].join("\n"));
+		}
 	}
 	// Additions/removals already carry their names; show order only when shared suites move.
 	const oldOrder = Object.keys(before.suites), newOrder = Object.keys(after.suites);

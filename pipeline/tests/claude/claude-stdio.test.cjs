@@ -1,8 +1,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { readFile, mkdir, symlink } = require('node:fs/promises');
-const { fixture } = require('../pipeline-helpers.cjs');
+const { readFile, mkdir, symlink, writeFile } = require('node:fs/promises');
+const { execFileSync } = require('node:child_process');
+const { fixture, load, approve } = require('../pipeline-helpers.cjs');
 
 test('Claude plugin starts its configured stdio server in the project directory', async t => {
   const f = await fixture(t);
@@ -29,7 +30,24 @@ test('Claude plugin starts its configured stdio server in the project directory'
 
   assert.deepEqual(tools.tools.map(tool => tool.name).sort(), ['pipeline_configure', 'pipeline_run', 'pipeline_status', 'pipeline_wait']);
   assert.equal(JSON.parse(status.content[0].text).configured, false);
-  const configure = await client.callTool({ name: 'pipeline_configure', arguments: { config: { suites: { unit: { command: ['node', '-v'] } } } } });
+  const command = [process.execPath, '-v'];
+  const config = { suites: { unit: { command, paths: ['src.js'] }, docs: { command, paths: ['docs'] } } };
+  const configure = await client.callTool({ name: 'pipeline_configure', arguments: { config } });
   assert.equal(JSON.parse(configure.content[0].text).configPath, f.configPath);
   assert.equal(JSON.parse(configure.content[0].text).saved, false);
+
+  const git = (...args) => execFileSync('git', args, { cwd: f.root });
+  git('init', '-q');
+  const { Pipeline } = load();
+  await new Pipeline(f.root, path.join(f.cache, 'pipeline')).configure(config, approve);
+  git('add', '.pi/pipeline.yaml');
+  git('-c', 'user.name=Pipeline Test', '-c', 'user.email=pipeline@example.test', 'commit', '-qm', 'configure');
+  await writeFile(path.join(f.root, 'src.js'), '// new');
+
+  const run = await client.callTool({ name: 'pipeline_run', arguments: { affectedBase: 'HEAD' } });
+
+  assert.notEqual(run.isError, true, run.content[0].text);
+  const details = JSON.parse(run.content[0].text);
+  assert.equal(details.affectedBase, 'HEAD');
+  assert.deepEqual(details.results.map(result => result.suite), ['unit']);
 });

@@ -165,7 +165,7 @@ test('pipeline completion offers run before choosing a suite', async () => {
   await app.requestPipelineCompletions('r');
   await app.shouldSuggestCompletions(['run']);
   await app.requestPipelineCompletions('run ');
-  await app.shouldSuggestCompletions(['run all', 'run web', 'run server']);
+  await app.shouldSuggestCompletions(['run all', 'run --affected', 'run web', 'run server']);
 });
 
 test('pipeline run completion suggests configured suite names and all filtered by prefix', async () => {
@@ -174,8 +174,8 @@ test('pipeline run completion suggests configured suite names and all filtered b
   await app.startSession();
 
   await app.requestPipelineCompletions('run ');
-  await app.shouldSuggestCompletions(['run all', 'run web', 'run server']);
-  await app.shouldDisplayCompletionLabels(['all', 'web', 'server']);
+  await app.shouldSuggestCompletions(['run all', 'run --affected', 'run web', 'run server']);
+  await app.shouldDisplayCompletionLabels(['all', '--affected', 'web', 'server']);
   await app.requestPipelineCompletions('run se');
   await app.shouldSuggestCompletions(['run server']);
 });
@@ -187,10 +187,10 @@ test('pipeline run completion reflects configuration changes and retains all wit
   await app.configureNamedSuites(['server']);
 
   await app.requestPipelineCompletions('run ');
-  await app.shouldSuggestCompletions(['run all', 'run server']);
+  await app.shouldSuggestCompletions(['run all', 'run --affected', 'run server']);
   await app.configureNamedSuites([]);
   await app.requestPipelineCompletions('run ');
-  await app.shouldSuggestCompletions(['run all']);
+  await app.shouldSuggestCompletions(['run all', 'run --affected']);
 });
 
 test('remote-only project exposes status via tool, command and widget using a shared reader', async () => {

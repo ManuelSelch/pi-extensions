@@ -1,7 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { readFile } = require('node:fs/promises');
+const { readFile, mkdir, writeFile } = require('node:fs/promises');
+const { execFileSync } = require('node:child_process');
 const { fixture, config, waitFor } = require('../pipeline-helpers.cjs');
 
 test('Pi discovers the pipeline directory entry point', async t => {
@@ -37,6 +38,37 @@ test('slash command runs all jobs of the selected suite only', async t => {
   assert.equal(status.details.suites.web.jobs.lint.outcome, 'passed');
   assert.equal(status.details.suites.web.jobs.test.outcome, 'passed');
   assert.equal(status.details.suites.server.jobs.test.outcome, 'never');
+});
+
+test('Pi run tool and slash command report affected checks separately from an empty selection', async t => {
+  const f = await fixture(t);
+  const before = process.env.PI_CODING_AGENT_DIR; process.env.PI_CODING_AGENT_DIR = f.cache;
+  t.after(() => { if (before === undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR = before; });
+  const git = (...args) => execFileSync('git', args, { cwd: f.root });
+  git('init', '-q');
+  const { loadExtensions } = await import('../../../node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/loader.js');
+  const { extensions: [ext], errors } = await loadExtensions([path.resolve(__dirname, '../..', 'index.ts')], f.root);
+  assert.deepEqual(errors, []);
+  const notices = [];
+  const ctx = { cwd: f.root, hasUI: true, ui: { confirm: async () => true, notify: text => notices.push(text) } };
+  const invoke = (tool, args) => ext.tools.get(tool).definition.execute(tool, args, undefined, undefined, ctx);
+  const command = [process.execPath, '-e', 'console.log("ok")'];
+  await invoke('pipeline_configure', { config: { suites: { web: { command, paths: ['web'] }, api: { command, paths: ['api'] } } } });
+  git('add', '.pi/pipeline.yaml');
+  git('-c', 'user.name=Pipeline Test', '-c', 'user.email=pipeline@example.test', 'commit', '-qm', 'configure');
+
+  await ext.commands.get('pipeline').handler('run --affected HEAD', ctx);
+  await waitFor(() => notices.some(text => text === 'No affected suites; no checks ran.'));
+  const empty = await invoke('pipeline_run', { affectedBase: 'HEAD' });
+  assert.equal(empty.isError, false);
+  assert.equal(empty.details.results.length, 0);
+  assert.match(empty.content[0].text, /No affected suites; no checks ran/);
+
+  await mkdir(path.join(f.root, 'api'));
+  await writeFile(path.join(f.root, 'api', 'change'), 'new');
+  const selected = await invoke('pipeline_run', { affectedBase: 'HEAD' });
+  assert.equal(selected.details.affectedBase, 'HEAD');
+  assert.deepEqual(selected.details.results.map(result => result.suite), ['api']);
 });
 
 test('pipeline shows failure evidence and every log path without returning successful command output', async t => {

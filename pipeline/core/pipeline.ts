@@ -10,6 +10,7 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { GitHubStatus } from "./github.ts";
 import { parseConfigYaml, formatConfigYaml } from "./config-format.ts";
 import { configurationReview, executionSummary } from "./approval.ts";
+import { affectedComparison, affectedSuites, suitePaths } from "./affected.ts";
 
 const exec = promisify(execFile);
 export type Confirm = (description: string) => Promise<boolean>;
@@ -36,7 +37,7 @@ export interface JobSuite {
 export function effectiveJob(suite: JobSuite, job: JobDefinition): Suite {
 	return { command: job.command, cwd: job.cwd ?? suite.cwd, timeoutSeconds: job.timeoutSeconds ?? suite.timeoutSeconds, auto: job.auto ?? suite.auto };
 }
-export type ConfigSuite = Suite | JobSuite;
+export type ConfigSuite = (Suite | JobSuite) & { paths?: string[] };
 export interface Config { suites: Record<string, ConfigSuite>; prepare?: Prepare }
 export interface RunResult {
 	suite: string;
@@ -71,6 +72,8 @@ export interface RunOptions {
 	signal?: AbortSignal;
 	onChange?: () => void;
 	automatic?: boolean;
+	/** Select suites affected by the Git comparison; manual all-suite requests only. */
+	affectedBase?: string;
 	cooldownMs?: number;
 	expectedSourceFingerprint?: string;
 	expectedConfigFingerprint?: string;
@@ -124,7 +127,8 @@ export function validateConfig(input: unknown): Config {
 		if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(name)) throw new Error(`Invalid suite name: ${name}`);
 		const suite = object(inputSuite);
 		// Accept but discard the removed age-expiry option in existing suite configs.
-		keys(suite, ["command", "jobs", "cwd", "timeoutSeconds", "auto", "staleAfterMinutes"]);
+		keys(suite, ["command", "jobs", "cwd", "timeoutSeconds", "auto", "staleAfterMinutes", "paths"]);
+		const paths = suitePaths(name, suite.paths);
 		if (suite.jobs !== undefined) {
 			if (suite.command !== undefined) throw new Error(`${name}: choose command or jobs`);
 			const jobs = object(suite.jobs);
@@ -138,7 +142,7 @@ export function validateConfig(input: unknown): Config {
 				const checked = validateConfig({ suites: { [jobName]: { cwd: defaults.cwd, timeoutSeconds: defaults.timeoutSeconds, auto: defaults.auto, ...job } } }).suites[jobName] as Suite;
 				normalized[jobName] = { command: checked.command, ...(job.cwd !== undefined ? { cwd: checked.cwd } : {}), ...(job.timeoutSeconds !== undefined ? { timeoutSeconds: checked.timeoutSeconds } : {}), ...(job.auto !== undefined ? { auto: checked.auto } : {}) };
 			}
-			suites[name] = { cwd: defaults.cwd, timeoutSeconds: defaults.timeoutSeconds, auto: defaults.auto, jobs: normalized };
+			suites[name] = { cwd: defaults.cwd, timeoutSeconds: defaults.timeoutSeconds, auto: defaults.auto, jobs: normalized, ...(paths ? { paths } : {}) };
 			continue;
 		}
 		if (!Array.isArray(suite.command) || !suite.command.length || suite.command.some(arg => typeof arg !== "string" || arg.includes("\0")) || !suite.command[0].trim()) {
@@ -150,7 +154,7 @@ export function validateConfig(input: unknown): Config {
 		if (typeof timeoutSeconds !== "number" || !Number.isFinite(timeoutSeconds) || timeoutSeconds <= 0 || timeoutSeconds > 86400) throw new Error(`${name}: invalid timeoutSeconds`);
 		const auto = suite.auto ?? "manual";
 		if (auto !== "manual" && auto !== "after-agent") throw new Error(`${name}: invalid auto mode`);
-		suites[name] = { command: [...suite.command], cwd, timeoutSeconds, auto };
+		suites[name] = { command: [...suite.command], cwd, timeoutSeconds, auto, ...(paths ? { paths } : {}) };
 	}
 	if (value.prepare === undefined) return { suites };
 	const prepare = object(value.prepare);
@@ -355,6 +359,7 @@ export class Pipeline {
 	}
 	async run(selection = "all", options: RunOptions = {}): Promise<RunResult[]> {
 		if (options.signal?.aborted) throw new Error("Pipeline cancelled before execution");
+		if (options.affectedBase !== undefined && (options.automatic || selection !== "all")) throw new Error("affectedBase requires a manual run of all suites");
 		if (options.automatic && await this.automaticRunsDisabled()) return [];
 		const release = await this.acquire();
 		try {
@@ -368,13 +373,24 @@ export class Pipeline {
 				if (options.expectedConfigFingerprint && automaticStatus.configFingerprint !== options.expectedConfigFingerprint) return [];
 				if (options.expectedSourceFingerprint && automaticStatus.sourceFingerprint !== options.expectedSourceFingerprint) return [];
 			}
-			const names = options.automatic ? automaticSuites(automaticStatus, Date.now(), options.cooldownMs) : selection === "all" ? Object.keys(config.suites) : [selection];
+			let names = options.automatic ? automaticSuites(automaticStatus, Date.now(), options.cooldownMs) : selection === "all" ? Object.keys(config.suites) : [selection];
 			if (options.automatic && !names.length) return [];
 			if (!names.length || (!options.automatic && names.some(name => !Object.hasOwn(config.suites, name)))) throw new Error(`Unknown or empty suite selection: ${selection}`);
 			if (!options.automatic) await this.ensureApproved(config, options.confirm ? async text => {
 				if (options.signal?.aborted) return false;
 				return await options.confirm!(text) && !options.signal?.aborted;
 			} : undefined);
+			const changedPaths = options.affectedBase === undefined ? undefined : await affectedComparison(this.root, options.affectedBase, options.signal);
+			const selectAffected = changedPaths && (async () => {
+				const files = await changedPaths();
+				if (options.signal?.aborted) throw new Error("Pipeline cancelled");
+				if (JSON.stringify(await this.config()) !== JSON.stringify(config)) throw new Error("Configuration changed during affected suite selection; rerun the pipeline");
+				return affectedSuites(config, files);
+			});
+			if (selectAffected) {
+				names = await selectAffected();
+				if (!names.length) return [];
+			}
 			const results = await this.results();
 			const completed: RunResult[] = [];
 			const runStep = async (name: string, step: Prepare, file: string, preparation = false, job?: string): Promise<RunResult> => {
@@ -418,6 +434,7 @@ export class Pipeline {
 				if (preparation.outcome !== "passed") return completed; // Never run tests after failed/cancelled setup.
 				// Preparation may legitimately generate project inputs before the first test snapshot.
 				if (automaticStatus) automaticStatus.sourceFingerprint = await sourceFingerprint(this.root, [this.cacheRoot]);
+				if (selectAffected) names = await selectAffected();
 			}
 			const steps = names.flatMap<{ name: string; step: Suite; job: string | undefined }>(selection => {
 				const [name, selectedJob] = selection.split("/");
@@ -434,6 +451,10 @@ export class Pipeline {
 				await runStep(name, step, "results.json", false, job);
 			}
 			if (options.signal?.aborted && !completed.some(result => result.outcome === "cancelled")) throw new Error("Pipeline cancelled before remaining suites could execute; completed results are available in pipeline_status");
+			if (selectAffected && names.length < Object.keys(config.suites).length && completed.every(result => result.outcome === "passed")) {
+				const newlyAffected = (await selectAffected()).filter(name => !names.includes(name));
+				if (newlyAffected.length) throw new Error(`Affected suite selection changed during execution; rerun the pipeline (newly affected: ${newlyAffected.join(", ")})`);
+			}
 			return completed;
 		} finally { await release(); }
 	}

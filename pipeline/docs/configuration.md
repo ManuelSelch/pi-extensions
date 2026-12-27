@@ -59,10 +59,32 @@ Configuration is stored in `.pi/pipeline.yaml` (no `version` key) at the git wor
 - `pipeline_status({})`: inspect local configuration/outcomes and the latest GitHub Actions runs, including run URLs, without executing tests or showing a popup.
 - `pipeline_wait({})`: after an approved push, wait for GitHub Actions on the current commit; optional `ref` and `timeoutSeconds`. See [commit-pinned waiting](github.md#wait-for-github-actions).
 - `/pipeline` or `/pipeline status`: force-refresh GitHub Actions status and show a concise outcome line per local suite and outcome/age per GitHub workflow; no commands, fingerprints or log paths. Refreshes also update the widget. The agent's `pipeline_status` tool retains detailed data and uses the normal cache.
-- `/pipeline run unit` or `/pipeline run all`: start a background run, keeping commands usable. Argument completion suggests `all` and configured suite names, filtered as you type; configuration changes are reflected on the next completion request.
+- `/pipeline run unit` or `/pipeline run all`: start a background run, keeping commands usable. Argument completion suggests `all`, `--affected`, and configured suite names, filtered as you type; configuration changes are reflected on the next completion request.
 - `/pipeline cancel`: cancel this session's run and pause automation until the next settled agent turn.
 
 Defaults: `cwd: "."`, `timeoutSeconds: 300`, `auto: "manual"`. Set `auto: "after-agent"` only on suites you explicitly want run in the background; integration/e2e are manual unless opted in. Use one-shot commands, never watch mode. Arguments are passed literally, without shell interpolation; put complex workflows in a project script. Working directories must exist and resolve inside the project, including through symlinks.
+
+## Run affected suites
+
+```yaml
+suites:
+  frontend:
+    paths: [web, packages/ui, package-lock.json]
+    command: [npm, run, test:web]
+  backend:
+    paths: [server, packages/shared, package-lock.json]
+    jobs:
+      unit:
+        command: [npm, run, test:server]
+  smoke:
+    command: [npm, run, test:smoke]
+```
+
+- Run `pipeline_run({affectedBase: "origin/main"})` or `/pipeline run --affected origin/main`. Use a commit ID instead of a moving ref for a reproducible baseline. This is opt-in: ordinary `all`, named, automatic and GitHub CI runs are unchanged.
+- Git compares `HEAD` with the unique merge base of the supplied ref and `HEAD`. Staged, unstaged and non-ignored untracked paths also count; renames count on both sides. A missing ref, missing history or failed comparison is an error, not an empty success.
+- `paths` is a nonempty list of literal repo-relative files or directories, not globs. A directory covers descendants, not similarly named siblings. `paths` applies to the whole suite, not individual jobs or preparation. List shared dependencies and lockfiles in every suite they affect. A suite with no `paths` always runs, and a change to `.pi/pipeline.yaml` selects all suites.
+- Selected suites and all their jobs still run in declaration order under the existing approval and worktree lock. No matches means no commands (including preparation) ran, and existing results are not overwritten. If preparation runs, selection is checked again for generated inputs. A successful filtered run errors if it detects newly affected suites that it did not run.
+- For callers such as pi-make, an affected tool run returns `{affectedBase, results}` (Pi tool details or Claude JSON). An empty `results` array means no checks executed, not a full pipeline pass. Direct TypeScript callers can use `Pipeline.run("all", {affectedBase: ref})`, which returns the same results array. Use a settled worktree; selection is not an atomic Git snapshot.
 
 ## YAML migration and review
 
@@ -103,7 +125,7 @@ cwd: web
 
 Only non-root working directories get a `cwd:` line. Updates group changed fields under each suite/preparation name using literal `-`/`+` lines; additions/removals are labeled `(added)`/`(removed)`. Unchanged fields and suites are hidden. No Markdown rendering is required.
 
-Native confirmation covers the exact commands, directories, timeouts and automation settings. In Git repositories, approval applies to identical validated configurations across **all worktrees of that repository**, identified by the canonical Git common directory (`git rev-parse --git-common-dir`). Independent repositories/clones do not share approval, even with the same remote. Outside Git, approval remains scoped to the canonical project directory. The confirmation popup explicitly shows this scope.
+Native confirmation covers the exact commands, directories, timeouts, automation settings and affected-suite paths. In Git repositories, approval applies to identical validated configurations across **all worktrees of that repository**, identified by the canonical Git common directory (`git rev-parse --git-common-dir`). Independent repositories/clones do not share approval, even with the same remote. Outside Git, approval remains scoped to the canonical project directory. The confirmation popup explicitly shows this scope.
 
 Changes during review are refused and must be reviewed again. Configurations without an existing exact approval require confirmation before execution. Multiple approved configurations are retained, so approving a different configuration in another worktree does not invalidate earlier approvals. Without a UI channel, unapproved execution/configuration is refused; previously approved manual runs can still execute.
 

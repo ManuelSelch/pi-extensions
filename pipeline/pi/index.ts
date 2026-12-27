@@ -7,12 +7,14 @@ import { PipelineStatusReader } from "../core/api.ts";
 import { waitForPipeline, type WaitResult } from "../core/wait.ts";
 import { GitHubWaitReader } from "../core/github-wait.ts";
 
-const SuiteSchema = Type.Object({
+const jobFields = {
 	command: Type.Array(Type.String(), { minItems: 1, description: "Executable and arguments; no shell or watch mode." }),
 	cwd: Type.Optional(Type.String({ description: "Working directory relative to the project root." })),
 	timeoutSeconds: Type.Optional(Type.Number({ exclusiveMinimum: 0, maximum: 86400 })),
 	auto: Type.Optional(Type.Union([Type.Literal("manual"), Type.Literal("after-agent")])),
-}, { additionalProperties: false });
+};
+const paths = Type.Optional(Type.Array(Type.String(), { minItems: 1, description: "Literal project-relative files or directories for affected runs; omit to always include the suite." }));
+const SuiteSchema = Type.Object({ ...jobFields, paths }, { additionalProperties: false });
 const PrepareSchema = Type.Object({
 	command: Type.Array(Type.String(), { minItems: 1, description: "One-time worktree setup command and arguments, e.g. npm ci." }),
 	cwd: Type.Optional(Type.String({ description: "Working directory relative to the project root." })),
@@ -22,10 +24,14 @@ const JobSuiteSchema = Type.Object({
 	cwd: Type.Optional(Type.String({ description: "Default working directory for jobs." })),
 	timeoutSeconds: Type.Optional(Type.Number({ exclusiveMinimum: 0, maximum: 86400 })),
 	auto: Type.Optional(Type.Union([Type.Literal("manual"), Type.Literal("after-agent")])),
-	jobs: Type.Record(Type.String(), SuiteSchema),
+	paths,
+	jobs: Type.Record(Type.String(), Type.Object(jobFields, { additionalProperties: false })),
 }, { additionalProperties: false });
 const ConfigSchema = Type.Object({ suites: Type.Record(Type.String(), Type.Union([SuiteSchema, JobSuiteSchema])), prepare: Type.Optional(PrepareSchema) }, { additionalProperties: false });
-const selectionSchema = Type.Object({ suite: Type.Optional(Type.String({ description: "Suite name or all (default)." })) });
+const selectionSchema = Type.Object({
+	suite: Type.Optional(Type.String({ description: "Suite name or all (default)." })),
+	affectedBase: Type.Optional(Type.String({ minLength: 1, description: "With suite all, run only suites affected since the merge base of HEAD and this Git ref or commit." })),
+});
 const confirmation = (ctx: ExtensionContext, signal?: AbortSignal, title = "Approve pipeline execution?"): Confirm | undefined => ctx.hasUI
 	? text => ctx.ui.confirm(title, text, { signal })
 	: undefined;
@@ -46,7 +52,8 @@ function compactSuite(status: SuiteStatus) {
 	}
 	return "output" in status ? withoutOutput(status) : status;
 }
-function runResponse(results: RunResult[]) {
+const noAffected = "No affected suites; no checks ran.";
+function runResponse(results: RunResult[], affectedBase?: string) {
 	const report = results.map(result => {
 		const name = result.job ? `${result.suite}/${result.job}` : result.suite;
 		const termination = result.exitCode !== null ? `, exit ${result.exitCode}` : result.signal ? `, ${result.signal}` : "";
@@ -61,8 +68,12 @@ function runResponse(results: RunResult[]) {
 		const name = result.job ? `${result.suite}/${result.job}` : result.suite;
 		return [`${name} (end of output):\n${output.length > size ? "[Earlier output omitted]\n" : ""}${output.slice(-size)}`];
 	});
-	const text = [report || "Pipeline cancelled before execution.", ...excerpts].join("\n\n");
-	return { content: [{ type: "text" as const, text }], details: results.map(withoutOutput), isError: failed(results) };
+	const details = results.map(withoutOutput);
+	const text = [
+		...(affectedBase === undefined ? [] : [`Affected suites against ${JSON.stringify(affectedBase)}:`]),
+		report || (affectedBase === undefined ? "Pipeline cancelled before execution." : noAffected), ...excerpts,
+	].join("\n\n");
+	return { content: [{ type: "text" as const, text }], details: affectedBase === undefined ? details : { affectedBase, results: details }, isError: failed(results) };
 }
 const summary = (results: RunResult[]) => results.length ? results.map(r => `${r.suite}${r.job ? `/${r.job}` : ""}: ${r.outcome} (${r.durationMs}ms)`).join("\n") : "Pipeline cancelled before execution.";
 
@@ -92,7 +103,7 @@ export default function pipelineExtension(pi: ExtensionAPI): void {
 			ctx.ui.setWidget("pipeline", (_tui, theme) => ({ render: width => renderWidget(status, theme, width), invalidate() {} }));
 		} else ctx.ui.setWidget("pipeline", renderWidget(status, ctx.ui.theme, Number.MAX_SAFE_INTEGER));
 	}
-	function start(p: Pipeline, ctx: ExtensionContext, suite: string, signal?: AbortSignal, options: Pick<RunOptions, "automatic" | "expectedSourceFingerprint" | "expectedConfigFingerprint"> = {}): Promise<RunResult[]> {
+	function start(p: Pipeline, ctx: ExtensionContext, suite: string, signal?: AbortSignal, options: Pick<RunOptions, "affectedBase" | "automatic" | "expectedSourceFingerprint" | "expectedConfigFingerprint"> = {}): Promise<RunResult[]> {
 		if (shuttingDown) throw new Error("Pipeline extension is shutting down");
 		if (active.has(p.root)) throw new Error("Pipeline busy in this session");
 		const controller = new AbortController();
@@ -125,11 +136,11 @@ export default function pipelineExtension(pi: ExtensionAPI): void {
 	});
 	pi.registerTool({
 		name: "pipeline_run", label: "Run pipeline",
-		description: "Run the approved local suites serially with timeouts and cancellation; returns outcomes, log paths and errors. Preparation failure or any failed suite is a tool error.",
+		description: "Run approved local suites serially with timeouts and cancellation. Supply affectedBase to filter by Git changes; otherwise run all or a named suite. Preparation failure or any failed suite is a tool error.",
 		parameters: selectionSchema,
 		async execute(_id, params, signal, _update, ctx) {
-			const results = await start(await pipeline(ctx), ctx, params.suite ?? "all", signal);
-			return runResponse(results);
+			const results = await start(await pipeline(ctx), ctx, params.suite ?? "all", signal, { affectedBase: params.affectedBase });
+			return runResponse(results, params.affectedBase);
 		},
 	});
 	pi.registerTool({
@@ -168,8 +179,9 @@ export default function pipelineExtension(pi: ExtensionAPI): void {
 			}
 		},
 	});
+	const usage = "Usage: /pipeline [status|run [suite|all|--affected <base>]|cancel]";
 	pi.registerCommand("pipeline", {
-		description: "Refresh local pipeline and GitHub Actions status; run [suite|all], cancel",
+		description: "Refresh local pipeline and GitHub Actions status; run [suite|all|--affected <base>], cancel",
 		async getArgumentCompletions(prefix) {
 			let names: string[] = [];
 			if (completionPipeline && prefix.startsWith("run ")) {
@@ -177,7 +189,7 @@ export default function pipelineExtension(pi: ExtensionAPI): void {
 				catch { /* Invalid or absent config must not break command completion. */ }
 			}
 			const values = (prefix.startsWith("run ")
-				? ["run all", ...names.filter(name => name !== "all").map(name => `run ${name}`)]
+				? ["run all", "run --affected", ...names.filter(name => name !== "all").map(name => `run ${name}`)]
 				: ["status", "run", "cancel"]).filter(value => value.startsWith(prefix));
 			return values.map(value => ({ value, label: prefix.startsWith("run ") ? value.slice(4) : value }));
 		},
@@ -185,11 +197,12 @@ export default function pipelineExtension(pi: ExtensionAPI): void {
 			try {
 				const p = await pipeline(ctx);
 				const [action = "status", suite = "all", ...extra] = args.trim().split(/\s+/).filter(Boolean);
-				if (extra.length) throw new Error("Usage: /pipeline [status|run [suite|all]|cancel]");
+				const affected = action === "run" && suite === "--affected";
+				if (extra.length !== (affected ? 1 : 0)) throw new Error(usage);
 				if (action === "run") {
-					const done = start(p, ctx, suite);
+					const done = start(p, ctx, affected ? "all" : suite, undefined, { affectedBase: affected ? extra[0] : undefined });
 					// Do not block the command loop: /pipeline cancel remains usable.
-					void done.then(results => ctx.ui.notify(summary(results), failed(results) ? "warning" : "info"), error => ctx.ui.notify(String(error), "error"));
+					void done.then(results => ctx.ui.notify(affected && !results.length ? noAffected : summary(results), failed(results) ? "warning" : "info"), error => ctx.ui.notify(String(error), "error"));
 					ctx.ui.notify("Pipeline requested; use /pipeline status or /pipeline cancel.", "info");
 				} else if (action === "cancel") {
 					const job = active.get(p.root);
@@ -201,7 +214,7 @@ export default function pipelineExtension(pi: ExtensionAPI): void {
 					refreshWidget(p.root);
 					const lines = renderStatus(current, { fg: (_color, text) => text }, Number.MAX_SAFE_INTEGER);
 					ctx.ui.notify(lines.join("\n") || (!current.configured ? "No pipeline configuration or GitHub Actions runs." : "No pipeline suites configured."), "info");
-				} else throw new Error("Usage: /pipeline [status|run [suite|all]|cancel]");
+				} else throw new Error(usage);
 			} catch (error) { ctx.ui.notify(String(error), "error"); }
 		},
 	});
